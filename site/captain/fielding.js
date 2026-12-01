@@ -1,11 +1,11 @@
 import { candidatesForSpot, copiedLineup, copyInningChanges, fieldingChanges, kickingStyleFor, lineupPlayer, occupantsOf, wouldRatherNotPlay } from '../edits.js';
 import { POSITION_CODES, POSITION_NAMES } from '../template.js';
 import { button, node } from './dom.js';
-import { saveFielding, saveLineupRows } from './lineupEdits.js';
+import { prepareFielding, saveLineupRows } from './lineupEdits.js';
 import { chooseArea } from './navigation.js';
 import { moveKicker } from './people.js';
 import { captain, element } from './state.js';
-import { saveEdit, setStatus } from './status.js';
+import { queueLocalEdit, saveEdit, setStatus } from './status.js';
 
 const DOCK_CLEARANCE_PIXELS = 16;
 const andList = new Intl.ListFormat(document.documentElement.lang, { type: 'conjunction' });
@@ -72,11 +72,9 @@ function applyFielding(sourceRow, target, { advancesToNextOpenSpot = false } = {
     return;
   }
   const fillsOpenSpot = advancesToNextOpenSpot && occupantsOf(lineup.players, inningIndex, target.position).length === 0;
-  saveEdit(() => saveFielding(lineup, changes), fieldingLabel(lineupPlayer(lineup, sourceRow).name, target)).then((saved) => {
-    if (!saved) return;
-    if (fillsOpenSpot) advanceFocusAfterFilling(target.position);
-    else clearFocus();
-  });
+  queueLocalEdit(() => prepareFielding(lineup, changes), fieldingLabel(lineupPlayer(lineup, sourceRow).name, target));
+  if (fillsOpenSpot) advanceFocusAfterFilling(target.position);
+  else clearFocus();
 }
 
 function describeTarget(targetElement) {
@@ -225,7 +223,7 @@ export function copyInningControls(lineup, inField) {
     const changes = copyInningChanges(lineup.players, sourceInningIndex, targetInningIndex);
     const target = button(targetLabel, 'inning-toggle', () => {
       captain.focus = null;
-      saveEdit(() => saveFielding(lineup, changes), `inning ${sourceLabel} copied to inning ${targetLabel}`);
+      queueLocalEdit(() => prepareFielding(lineup, changes), `inning ${sourceLabel} copied to inning ${targetLabel}`);
     });
     const matches = changes.length === 0;
     target.disabled = matches;

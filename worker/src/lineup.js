@@ -1,5 +1,6 @@
 import { describeResult, resultFromText } from '../../site/result.js';
 import { isAttending } from '../../site/rsvp.js';
+import { SCHEDULE_ARCHIVED_COLUMN_INDEX } from '../../site/template.js';
 
 export function isCurrentLineupTab(tabName) {
   return /lineup$/i.test(tabName);
@@ -74,11 +75,8 @@ function lineupLabel(tabName, gameId, date, enteredLabel) {
 }
 
 export function archivedGameIds(scheduleRows) {
-  const header = (scheduleRows[0] ?? []).map((cell) => cell.text.trim().toLowerCase());
-  const archivedColumn = header.indexOf('archived');
-  if (archivedColumn === -1) return new Set();
   return new Set(scheduleRows.slice(1)
-    .filter((row) => (row[archivedColumn]?.text ?? '').trim().toLowerCase() === 'yes')
+    .filter((row) => (row[SCHEDULE_ARCHIVED_COLUMN_INDEX]?.text ?? '').trim().toLowerCase() === 'yes')
     .map((row) => (row[0]?.text ?? '').trim())
     .filter((gameId) => gameId !== ''));
 }

@@ -158,7 +158,7 @@ html:not(.has-team) body { background: #f6f1ea; color: #1c2a3a; }
 .error-panel div { margin-top: 4px; overflow-wrap: anywhere; }
 .error-panel .error-hint { font-size: 12px; color: var(--muted); }
 .status { padding: 56px 4px; font-size: 16px; font-weight: 500; text-align: center; color: var(--muted); }
-.loading-ball { display: block; width: 36px; height: 36px; margin: 0 auto 18px; border-radius: 50%; background: var(--primary, #2b6cb0); animation: loading-bounce 0.6s ease-in infinite alternate; }
+.loading-ball { display: block; width: 40px; height: 40px; margin: 0 auto 18px; background: url(icons/kickball.svg) center / contain no-repeat; animation: loading-bounce 0.6s ease-in infinite alternate; }
 @keyframes loading-bounce { from { transform: translateY(-22px); } to { transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .loading-ball { animation: none; } }
 .captain-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; gap: 6px; margin: 8px -12px 0; padding: 8px 12px; background: var(--background); border-bottom: 1px solid var(--border-soft); }
@@ -261,7 +261,7 @@ a:focus-visible, button:focus-visible, select:focus-visible, textarea:focus-visi
 .updated { margin: 12px 0 0; color: var(--muted); font-size: 12px; text-align: center; }
 .updated:empty { display: none; }
 .captain-list .updated { display: none; }
-.captain-active .subtitle, .captain-active .game-details, .captain-list .subtitle, .captain-list .game-details { display: none; }
+.captain-season .subtitle, .captain-season .game-details { display: none; }
 .headcount { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--border-soft); border-radius: 10px; background: #fff; font-size: 14px; }
 .headcount strong { font-size: 16px; }
 .headcount-detail { color: var(--muted); }

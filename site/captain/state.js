@@ -12,6 +12,7 @@ export const captain = {
   focus: null,
   tabName: null,
   saving: false,
+  queuedSaves: 0,
   accessToken: null,
   accessTokenExpiresAt: 0,
   spreadsheetId: null,

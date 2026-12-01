@@ -2,6 +2,7 @@ export const SHORT_NAME_LENGTH = 12;
 const ELLIPSIS = '…';
 const SCRIPTS_WITHOUT_INITIALS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 const STARTS_WITH_LETTER = /^\p{L}/u;
+const BRACKETED_NOTE = /\s*[([][^)\]]*[)\]]/gu;
 const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
 export function graphemes(text) {
@@ -28,6 +29,12 @@ function fitted(person) {
   return `${firstGraphemes(text, SHORT_NAME_LENGTH - ELLIPSIS.length)}${ELLIPSIS}`;
 }
 
+function clashingPeople(people) {
+  const counts = new Map();
+  people.forEach((person) => counts.set(label(person).toLocaleLowerCase(), (counts.get(label(person).toLocaleLowerCase()) ?? 0) + 1));
+  return people.filter((person) => counts.get(label(person).toLocaleLowerCase()) > 1);
+}
+
 export function shortNames(fullNames) {
   const people = [...new Set(fullNames.map((name) => name.trim()))].map((name) => {
     if (SCRIPTS_WITHOUT_INITIALS.test(name)) return { name, first: name, last: '', letters: 1 };
@@ -40,11 +47,10 @@ export function shortNames(fullNames) {
   });
   let lengthened = true;
   while (lengthened) {
-    const counts = new Map();
-    people.forEach((person) => counts.set(label(person).toLocaleLowerCase(), (counts.get(label(person).toLocaleLowerCase()) ?? 0) + 1));
-    const clashing = people.filter((person) => counts.get(label(person).toLocaleLowerCase()) > 1 && person.letters < graphemes(person.last).length);
+    const clashing = clashingPeople(people).filter((person) => person.letters < graphemes(person.last).length);
     clashing.forEach((person) => { person.letters += 1; });
     lengthened = clashing.length > 0;
   }
+  clashingPeople(people).forEach((person) => Object.assign(person, { first: person.name.replace(BRACKETED_NOTE, '').trim() || person.name, last: '' }));
   return new Map(people.map((person) => [person.name, fitted(person)]));
 }

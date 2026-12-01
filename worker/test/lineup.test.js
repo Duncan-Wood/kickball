@@ -198,11 +198,12 @@ test('a Label row replaces the generated game name', () => {
 
 test('games marked Yes in the Archived column of the Schedule are listed by Game #', () => {
   const rows = [
-    rowOf('Game #', 'Date', 'Archived'),
-    rowOf('1', '10/1/26', 'Yes'),
-    rowOf('2', '10/8/26', ''),
-    rowOf('P1', '11/12/26', 'yes'),
-    rowOf('', '', 'Yes'),
+    rowOf('Game #', 'Date', 'Time', 'Location', 'Opponent', 'Label', 'Result', 'Archived'),
+    rowOf('1', '10/1/26', '', '', '', '', '', 'Yes'),
+    rowOf('2', '10/8/26', '', '', '', '', '', ''),
+    rowOf('P1', '11/12/26', '', '', '', '', '', 'yes'),
+    rowOf('3', '11/19/26', '', '', '', '', 'Yes'),
+    rowOf('', '', '', '', '', '', '', 'Yes'),
   ];
   assert.deepEqual([...archivedGameIds(rows)], ['1', 'P1']);
   assert.deepEqual([...archivedGameIds([rowOf('Game #', 'Date')])], []);

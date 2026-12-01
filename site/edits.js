@@ -1,5 +1,5 @@
 import { isAttending } from './rsvp.js';
-import { KICKING_STYLES, POSITION_CODES } from './template.js';
+import { KICKING_STYLES, POSITION_CODES, SCHEDULE_ARCHIVED_COLUMN_INDEX } from './template.js';
 
 export function columnLetter(columnIndex) {
   let letters = '';
@@ -206,7 +206,7 @@ export function scheduleGames(scheduleRows, lineups) {
     const id = text(0);
     if (id === '') return [];
     const lineup = lineups.find((candidate) => candidate.gameId === id);
-    const game = { id, row: index + 2, date: text(1), time: text(2), location: text(3), opponent: text(4), label: text(5), result: text(6), archived: text(7).toLowerCase() === 'yes', tabName: lineup?.tabName ?? null };
+    const game = { id, row: index + 2, date: text(1), time: text(2), location: text(3), opponent: text(4), label: text(5), result: text(6), archived: text(SCHEDULE_ARCHIVED_COLUMN_INDEX).toLowerCase() === 'yes', tabName: lineup?.tabName ?? null };
     return [game.date, game.time, game.location, game.opponent, game.label, game.result].some((value) => value !== '') || lineup !== undefined ? [game] : [];
   });
 }

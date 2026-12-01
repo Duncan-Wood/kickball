@@ -1,5 +1,5 @@
 import { blankPlayerRows, cellAddress, nextGameDefaults, nextGameId, scheduleGames, scheduleIds, seasonDates, seasonProblem } from '../edits.js';
-import { NEW_GAME_TAB_NAME, ROSTER_TAB_NAME, SCHEDULE_TAB_NAME } from '../template.js';
+import { NEW_GAME_TAB_NAME, ROSTER_TAB_NAME, SCHEDULE_ARCHIVED_COLUMN_INDEX, SCHEDULE_TAB_NAME } from '../template.js';
 import { fetchRegularPlayerNames } from './roster.js';
 import { columnValues, confirmSheetStillMatches, currentAccessToken, refreshTabs, sheetRows, sheetsRequest, writeValues } from './sheetApi.js';
 import { captain } from './state.js';
@@ -165,13 +165,8 @@ export async function addSeasonGames({ firstDate, count, time, location }) {
   return addScheduleRows(dates.map((date, index) => [String(firstId + index), date, time, location]));
 }
 
-const ARCHIVE_COLUMN_INDEX = 7;
-const ARCHIVE_HEADER = 'Archived';
-
 async function setArchived(game, archived) {
-  const flag = { range: cellAddress(SCHEDULE_TAB_NAME, ARCHIVE_COLUMN_INDEX, game.row), values: [[archived ? 'Yes' : '']] };
-  const header = (await columnValues(`${SCHEDULE_TAB_NAME}!H1:H1`))[0] ?? '';
-  await writeValues([flag, ...(header === '' ? [{ range: cellAddress(SCHEDULE_TAB_NAME, ARCHIVE_COLUMN_INDEX, 1), values: [[ARCHIVE_HEADER]] }] : [])], 'RAW');
+  await writeValues([{ range: cellAddress(SCHEDULE_TAB_NAME, SCHEDULE_ARCHIVED_COLUMN_INDEX, game.row), values: [[archived ? 'Yes' : '']] }], 'RAW');
 }
 
 export async function archiveGame(game) {

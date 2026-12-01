@@ -47,3 +47,7 @@ test('a note in brackets or a stray symbol is never used as the last initial', (
 test('a repeated first word is all first name', () => {
   assert.deepEqual(shortFor(['Cey Cey', 'Cey Cey (sub)', 'Cey Cey Moore']), { 'Cey Cey': 'Cey Cey', 'Cey Cey (sub)': 'Cey Cey', 'Cey Cey Moore': 'Cey Cey M.' });
 });
+
+test('names that still match after every letter of the last name show in full', () => {
+  assert.deepEqual(shortFor(['Test', 'Test 2', 'Tes 1', 'Sub 1 (league)', 'Sub 2 (league)']), { Test: 'Test', 'Test 2': 'Test 2', 'Tes 1': 'Tes', 'Sub 1 (league)': 'Sub 1', 'Sub 2 (league)': 'Sub 2' });
+});
