@@ -29,16 +29,22 @@ function rowWrites(lineup, { sheetRow, name, rsvp, positions }) {
   ];
 }
 
-export async function saveFielding(lineupWhenEditing, changes) {
+export function prepareFielding(lineupWhenEditing, changes) {
   const lineup = currentVersionOf(lineupWhenEditing);
   const reversal = changes.map(({ sheetRow, inningIndex }) => ({ sheetRow, inningIndex, value: lineupPlayer(lineup, sheetRow).positions[inningIndex] }));
-  await confirmSheetStillMatches([
+  const expectations = [
     ...nameExpectations(lineup, changes.map(({ sheetRow }) => sheetRow)),
     ...changes.map(({ sheetRow, inningIndex }) => ({ address: cellAddress(lineup.tabName, lineup.inningColumns[inningIndex], sheetRow), expected: lineupPlayer(lineup, sheetRow).positions[inningIndex] })),
-  ]);
-  await writeValues(changes.map(({ sheetRow, inningIndex, value }) => ({ range: cellAddress(lineup.tabName, lineup.inningColumns[inningIndex], sheetRow), values: [[value]] })));
+  ];
+  const writes = changes.map(({ sheetRow, inningIndex, value }) => ({ range: cellAddress(lineup.tabName, lineup.inningColumns[inningIndex], sheetRow), values: [[value]] }));
   lineup.players = applyFieldingChanges(lineup.players, changes);
-  return () => saveFielding(lineup, reversal);
+  return {
+    commit: async () => {
+      await confirmSheetStillMatches(expectations);
+      await writeValues(writes);
+    },
+    reverse: () => prepareFielding(lineup, reversal),
+  };
 }
 
 export async function saveLineupRows(lineupWhenEditing, players) {
@@ -65,21 +71,27 @@ export async function saveKickingMove(lineupWhenEditing, move, sourceRow, target
   return () => saveKickingMove(lineup, inverseKickingMove(move), move.finalRow, move.fromRow);
 }
 
-export async function saveRsvps(lineupWhenEditing, answers) {
+export function prepareRsvps(lineupWhenEditing, answers) {
   const lineup = currentVersionOf(lineupWhenEditing);
   const previousAnswers = answers.map(({ sheetRow }) => {
     const { rsvp } = lineupPlayer(lineup, sheetRow);
     return { sheetRow, answer: RSVP_ANSWERS.find((candidate) => candidate.toLowerCase() === rsvp) ?? '' };
   });
   const address = (sheetRow) => cellAddress(lineup.tabName, RSVP_COLUMN_INDEX, sheetRow);
-  await confirmSheetStillMatches([
+  const expectations = [
     ...nameExpectations(lineup, answers.map(({ sheetRow }) => sheetRow)),
     ...answers.map(({ sheetRow }) => ({ address: address(sheetRow), expected: lineupPlayer(lineup, sheetRow).rsvp })),
-  ]);
-  await writeValues(answers.map(({ sheetRow, answer }) => ({ range: address(sheetRow), values: [[answer]] })));
+  ];
+  const writes = answers.map(({ sheetRow, answer }) => ({ range: address(sheetRow), values: [[answer]] }));
   const answerByRow = new Map(answers.map(({ sheetRow, answer }) => [sheetRow, answer.toLowerCase()]));
   lineup.players = lineup.players.map((candidate) => (answerByRow.has(candidate.sheetRow) ? applyRsvp(candidate, answerByRow.get(candidate.sheetRow)) : candidate));
-  return () => saveRsvps(lineup, previousAnswers);
+  return {
+    commit: async () => {
+      await confirmSheetStillMatches(expectations);
+      await writeValues(writes);
+    },
+    reverse: () => prepareRsvps(lineup, previousAnswers),
+  };
 }
 
 export async function saveRemovedPlayers(lineupWhenEditing, sheetRows) {

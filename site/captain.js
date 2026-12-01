@@ -79,6 +79,7 @@ function afterRender() {
   element('captain-bar').hidden = !editing;
   document.body.classList.toggle('captain-active', editing && inField && isFielding);
   document.body.classList.toggle('captain-list', editing && !isFielding);
+  document.body.classList.toggle('captain-season', editing && !LINEUP_AREAS.includes(captain.area));
   document.documentElement.classList.toggle('captain-mode', editing);
   const toggle = element('captain-toggle');
   toggle.hidden = !captain.active && !captainToolsOffered();
@@ -113,5 +114,5 @@ element('captain-panel').addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && event.target.tagName === 'SELECT') event.preventDefault();
 });
 window.addEventListener('hashchange', () => window.fieldView.rerender());
-window.captainTools = { afterRender, isActive: isEditing, signedIn: () => captain.active, unexpiredAccessToken };
+window.captainTools = { afterRender, isActive: isEditing, signedIn: () => captain.active, hasPendingSaves: () => captain.saving || captain.queuedSaves > 0, unexpiredAccessToken };
 window.fieldView.rerender();

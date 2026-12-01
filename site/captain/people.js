@@ -1,9 +1,9 @@
 import { headcount, isRegularPlayer, kickingMove, lineupPlayer, namesFromLines, rosterNamesToAdd } from '../edits.js';
 import { button, formField, node } from './dom.js';
-import { inOrder, saveAddedPlayers, saveKickingMove, saveRemovedPlayers, saveRsvps } from './lineupEdits.js';
+import { inOrder, saveAddedPlayers, saveKickingMove, prepareRsvps, saveRemovedPlayers } from './lineupEdits.js';
 import { addRosterPlayers } from './roster.js';
 import { captain, RSVP_ANSWERS } from './state.js';
-import { saveEdit, setStatus } from './status.js';
+import { queueLocalEdit, saveEdit, setStatus } from './status.js';
 
 export const MINIMUM_PLAYERS = 8;
 
@@ -32,13 +32,17 @@ function headcountLine(lineup) {
   return line;
 }
 
+function isSub(player) {
+  return captain.rosterPlayers !== null && !isRegularPlayer(captain.rosterPlayers, player.name);
+}
+
 function playerRow(lineup, player) {
   const answers = node('div', 'rsvp');
   answers.setAttribute('role', 'group');
   answers.setAttribute('aria-label', `${player.name}'s reply`);
   answers.append(...RSVP_ANSWERS.map((answer) => {
     const isChosen = player.rsvp === answer.toLowerCase();
-    const choice = button(answer, answer.toLowerCase() === 'yes' ? '' : answer.toLowerCase(), () => saveEdit(() => saveRsvps(lineup, [{ sheetRow: player.sheetRow, answer: isChosen ? '' : answer }]), `${player.name}: ${isChosen ? 'no reply' : answer}`));
+    const choice = button(answer, answer.toLowerCase() === 'yes' ? '' : answer.toLowerCase(), () => queueLocalEdit(() => prepareRsvps(lineup, [{ sheetRow: player.sheetRow, answer: isChosen ? '' : answer }]), `${player.name}: ${isChosen ? 'no reply' : answer}`));
     choice.setAttribute('aria-pressed', String(isChosen));
     return choice;
   }));
@@ -46,7 +50,7 @@ function playerRow(lineup, player) {
   const name = node('span', 'player-name');
   name.append(node('span', 'person-name', player.name));
   row.append(name, answers);
-  if (!isRegularPlayer(captain.rosterPlayers, player.name)) {
+  if (isSub(player)) {
     const remove = button('×', 'player-remove', () => saveEdit(() => saveRemovedPlayers(lineup, [player.sheetRow]), `Removed ${player.name}`));
     remove.setAttribute('aria-label', `Take ${player.name} out of this game`);
     row.append(remove);
@@ -119,11 +123,14 @@ function subPicker(lineup) {
 
 export function playersPanel(lineup) {
   const parts = [headcountLine(lineup)];
-  if (lineup.players.length > 0) {
+  const regulars = lineup.players.filter((player) => !isSub(player));
+  const subs = lineup.players.filter(isSub);
+  [[undefined, regulars], ['Subs', subs]].filter(([, players]) => players.length > 0).forEach(([heading, players]) => {
     const list = node('div', 'player-list');
-    list.append(...lineup.players.map((player) => playerRow(lineup, player)));
+    list.append(...players.map((player) => playerRow(lineup, player)));
+    if (heading !== undefined) parts.push(node('p', 'captain-subheading', heading));
     parts.push(list);
-  }
+  });
   if (captain.addingSub) return [...parts, ...subPicker(lineup)];
   parts.push(button('Add a sub', 'panel-action', () => {
     captain.addingSub = true;

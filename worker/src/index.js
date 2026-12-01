@@ -1,6 +1,7 @@
 import { accessTokenFromRefreshToken, ConnectionExpiredError, exchangeAuthorizationCode } from './google.js';
 import { shortNames } from '../../site/names.js';
 import { appendComment, COMMENTS_PER_HOUR, validatedComment } from './comments.js';
+import { appendErrorReport, ERRORS_PER_HOUR, validatedErrorReport } from './errors.js';
 import { RateLimitedError, readTeamSheet, SheetGoneError } from './sheetsReader.js';
 import { decryptToken, encryptToken, newTeamSlug } from './tokens.js';
 
@@ -11,6 +12,7 @@ const RATE_LIMIT_COOLDOWN_SECONDS = 60;
 const TEAM_ROUTE = /^\/api\/team\/([a-z0-9]{12})(\/comment)?$/;
 const CAPTAIN_ROUTE = /^\/api\/team\/([a-z0-9]{12})\/captain$/;
 const FRESH_ROUTE = /^\/api\/team\/([a-z0-9]{12})\/fresh$/;
+const ERROR_ROUTE = /^\/api\/team\/([a-z0-9]{12})\/error$/;
 const DRIVE_FILES_ADDRESS = 'https://www.googleapis.com/drive/v3/files';
 
 const UNKNOWN_TEAM_MESSAGE = 'This team link is not recognized. Ask your captain for a new one';
@@ -92,11 +94,11 @@ function withShortNames(payload) {
   return { ...payload, lineups: payload.lineups.map(shortenedLineup) };
 }
 
-async function allowComment(slug) {
+async function allowThisHour(kind, slug, limit) {
   const hour = Math.floor(Date.now() / 3600000);
-  const counterKey = new Request(`https://cache.invalid/comments/${slug}/${hour}`);
+  const counterKey = new Request(`https://cache.invalid/${kind}/${slug}/${hour}`);
   const used = Number(await (await caches.default.match(counterKey))?.text() ?? 0);
-  if (used >= COMMENTS_PER_HOUR) return false;
+  if (used >= limit) return false;
   await caches.default.put(counterKey, new Response(String(used + 1), { headers: { 'Cache-Control': 'max-age=3600' } }));
   return true;
 }
@@ -197,9 +199,17 @@ async function handleTeam(request, slug, isComment, environment, context) {
   const payload = await teamPayload(slug, environment, context);
   if (!payload.config.suggestionBox) throw new Error('The suggestion box is turned off');
   const trimmedComment = validatedComment(tab, text, payload.lineups.map((lineup) => lineup.tabName));
-  if (!(await allowComment(slug))) throw new Error('Too many suggestions this hour, try again later');
+  if (!(await allowThisHour('comments', slug, COMMENTS_PER_HOUR))) throw new Error('Too many suggestions this hour, try again later');
   const { spreadsheetId, accessToken } = await loadTeam(slug, environment);
   await appendComment(accessToken, spreadsheetId, tab, trimmedComment);
+  return {};
+}
+
+async function recordError(request, slug, environment) {
+  const report = validatedErrorReport(await request.json());
+  if (!(await allowThisHour('errors', slug, ERRORS_PER_HOUR))) throw new Error('Too many error reports this hour');
+  const { spreadsheetId, accessToken } = await loadTeam(slug, environment);
+  await appendErrorReport(accessToken, spreadsheetId, report);
   return {};
 }
 
@@ -219,6 +229,8 @@ export default {
       if (request.method === 'POST' && captainMatch !== null) return jsonResponse({ ok: true, ...(await captainAccess(request, captainMatch[1], environment)) }, 200, request, environment);
       const freshMatch = FRESH_ROUTE.exec(pathname);
       if (request.method === 'POST' && freshMatch !== null) return jsonResponse({ ok: true, ...(await freshTeamPayload(request, freshMatch[1], environment, context)) }, 200, request, environment);
+      const errorMatch = ERROR_ROUTE.exec(pathname);
+      if (request.method === 'POST' && errorMatch !== null) return jsonResponse({ ok: true, ...(await recordError(request, errorMatch[1], environment)) }, 200, request, environment);
       const teamMatch = TEAM_ROUTE.exec(pathname);
       if (teamMatch !== null) {
         const body = await handleTeam(request, teamMatch[1], teamMatch[2] !== undefined, environment, context);
