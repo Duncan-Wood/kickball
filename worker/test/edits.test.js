@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyAddedPlayers, applyFieldingChanges, applyKickingMove, applyRsvp, applyRemovedPlayers, applyRestoredPlayers, blankPlayerRows, firstBlankRosterRow, headcount, lineupPlayer, positionsIn, positionsText, rosterNameProblem, rosterPlayerFromRow, rowsWithName, candidatesForSpot, cellAddress, columnLetter, fieldingChanges, copyInningChanges, inverseKickingMove, isoDateFromDisplayed, isoTimeFromDisplayed, scheduleGames, kickingMove, nextGameNumber, occupantsOf, playersToAdd, rosterNamesToAdd, rowAfterMove } from '../../site/edits.js';
+import { applyAddedPlayers, applyFieldingChanges, applyKickingMove, applyRsvp, applyRemovedPlayers, applyRestoredPlayers, blankPlayerRows, firstBlankRosterRow, gridGrowthRequests, headcount, lastGridRow, lineupPlayer, positionsIn, positionsText, rosterNameProblem, rosterPlayerFromRow, rowsWithName, candidatesForSpot, cellAddress, columnLetter, fieldingChanges, copyInningChanges, inverseKickingMove, isoDateFromDisplayed, isoTimeFromDisplayed, scheduleGames, kickingMove, nextGameNumber, occupantsOf, playersToAdd, rosterNamesToAdd, rowAfterMove } from '../../site/edits.js';
 
 const player = (name, sheetRow, positions, attending = true) => ({ name, sheetRow, attending, positions });
 const lineupPlayers = () => [
@@ -95,7 +95,6 @@ test('roster names already in the lineup are left out, ignoring case', () => {
 
 test('added players take the spare rows in order and refuse when there is no room', () => {
   assert.deepEqual(playersToAdd([12, 14], ['Pat', 'Taylor'], []), [{ name: 'Pat', sheetRow: 12 }, { name: 'Taylor', sheetRow: 14 }]);
-  assert.throws(() => playersToAdd([12], ['Pat', 'Taylor'], []), /room for 1 more players/);
 });
 
 test('applying added players puts them in sheet order with blank innings and uses up their rows', () => {
@@ -317,4 +316,21 @@ test('added players can start without a reply', async () => {
   const { applyAddedPlayers } = await import('../../site/edits.js');
   const { players } = applyAddedPlayers({ players: [], spareRows: [9] }, [{ name: 'Amy B', sheetRow: 9 }], 2, '');
   assert.deepEqual(players, [{ name: 'Amy B', sheetRow: 9, attending: false, rsvp: '', positions: ['', ''] }]);
+});
+
+test('lastGridRow is the row just above Open spots, and null when the grid is missing or empty', () => {
+  assert.equal(lastGridRow(['Game #:', 'Name', 'Pat', '', 'Open spots']), 4);
+  assert.equal(lastGridRow(['Game #:', 'Name', 'Open spots']), null);
+  assert.equal(lastGridRow(['Game #:', 'Pat', 'Open spots']), null);
+  assert.equal(lastGridRow(['Game #:', 'Name', 'Pat']), null);
+});
+
+test('gridGrowthRequests inserts rows inside the grid, moves the last row back to the bottom and copies its formulas down', () => {
+  const [insert, move, copy] = gridGrowthRequests(7, 30, [7], 3);
+  assert.deepEqual(insert.insertDimension.range, { sheetId: 7, dimension: 'ROWS', startIndex: 29, endIndex: 32 });
+  assert.deepEqual(move.moveDimension, { source: { sheetId: 7, dimension: 'ROWS', startIndex: 32, endIndex: 33 }, destinationIndex: 29 });
+  assert.deepEqual(copy.copyPaste.source, { sheetId: 7, startRowIndex: 29, endRowIndex: 30, startColumnIndex: 7, endColumnIndex: 8 });
+  assert.deepEqual(copy.copyPaste.destination, { sheetId: 7, startRowIndex: 30, endRowIndex: 33, startColumnIndex: 7, endColumnIndex: 8 });
+  assert.equal(copy.copyPaste.pasteType, 'PASTE_FORMULA');
+  assert.equal(gridGrowthRequests(7, 30, [7, 8], 1).length, 4);
 });

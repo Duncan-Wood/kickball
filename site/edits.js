@@ -88,7 +88,6 @@ export function rosterNamesToAdd(rosterNames, players) {
 }
 
 export function playersToAdd(spareRows, names, players) {
-  if (names.length > spareRows.length) throw new Error(`This lineup has room for ${spareRows.length} more players. Add rows to the grid in the sheet first`);
   const lastPlayerRow = Math.max(0, ...players.map((player) => player.sheetRow));
   const rowsInFillOrder = [...spareRows.filter((sheetRow) => sheetRow > lastPlayerRow), ...spareRows.filter((sheetRow) => sheetRow < lastPlayerRow)];
   return names.map((name, index) => ({ name, sheetRow: rowsInFillOrder[index] }));
@@ -227,6 +226,29 @@ export function blankPlayerRows(columnA) {
   const endIndex = columnA.indexOf('Open spots');
   if (headerIndex === -1 || endIndex === -1) return [];
   return columnA.slice(headerIndex + 1, endIndex).map((text, offset) => ({ text, sheetRow: headerIndex + 2 + offset })).filter(({ text }) => text === '').map(({ sheetRow }) => sheetRow);
+}
+
+export function lastGridRow(columnA) {
+  const headerIndex = columnA.indexOf('Name');
+  const endIndex = columnA.indexOf('Open spots');
+  if (headerIndex === -1 || endIndex <= headerIndex + 1) return null;
+  return endIndex;
+}
+
+export function gridGrowthRequests(sheetId, lastRow, formulaColumns, extraRows) {
+  const lastIndex = lastRow - 1;
+  const rows = (startRowIndex, endRowIndex) => ({ sheetId, startRowIndex, endRowIndex });
+  return [
+    { insertDimension: { range: { sheetId, dimension: 'ROWS', startIndex: lastIndex, endIndex: lastIndex + extraRows }, inheritFromBefore: false } },
+    { moveDimension: { source: { sheetId, dimension: 'ROWS', startIndex: lastIndex + extraRows, endIndex: lastIndex + extraRows + 1 }, destinationIndex: lastIndex } },
+    ...formulaColumns.map((columnIndex) => ({
+      copyPaste: {
+        source: { ...rows(lastIndex, lastIndex + 1), startColumnIndex: columnIndex, endColumnIndex: columnIndex + 1 },
+        destination: { ...rows(lastIndex + 1, lastIndex + 1 + extraRows), startColumnIndex: columnIndex, endColumnIndex: columnIndex + 1 },
+        pasteType: 'PASTE_FORMULA',
+      },
+    })),
+  ];
 }
 
 export function rosterPlayerFromRow(cells, sheetRow) {
