@@ -1,5 +1,5 @@
-import { applyAddedPlayers, applyFieldingChanges, applyKickingMove, applyRemovedPlayers, applyRestoredPlayers, applyRsvp, cellAddress, inverseKickingMove, lineupPlayer, playersToAdd, rowAfterMove } from '../edits.js';
-import { confirmSheetStillMatches, sheetIdFor, sheetsRequest, writeValues } from './sheetApi.js';
+import { applyAddedPlayers, applyFieldingChanges, applyKickingMove, applyRemovedPlayers, applyRestoredPlayers, applyRsvp, cellAddress, gridGrowthRequests, inverseKickingMove, lastGridRow, lineupPlayer, playersToAdd, rowAfterMove } from '../edits.js';
+import { columnValues, confirmSheetStillMatches, sheetIdFor, sheetsRequest, writeValues } from './sheetApi.js';
 import { RSVP_ANSWERS } from './state.js';
 
 const RSVP_COLUMN_INDEX = 1;
@@ -112,8 +112,21 @@ async function saveRestoredPlayers(lineupWhenEditing, restoredPlayers) {
   return () => saveRemovedPlayers(lineup, restoredPlayers.map(({ sheetRow }) => sheetRow));
 }
 
+export async function growGrid(tabName, extraRows) {
+  const quotedTab = `'${tabName.replaceAll("'", "''")}'`;
+  const lastRow = lastGridRow(await columnValues(`${quotedTab}!A:A`));
+  if (lastRow === null) throw new Error(`The "${tabName}" tab has lost its Name or Open spots row, so no players can be added to it`);
+  const { values = [[]] } = await sheetsRequest(`/values/${encodeURIComponent(`${quotedTab}!${lastRow}:${lastRow}`)}?valueRenderOption=FORMULA`);
+  const formulaColumns = values[0].flatMap((cell, columnIndex) => (String(cell).startsWith('=') ? [columnIndex] : []));
+  const sheetId = await sheetIdFor(tabName);
+  await sheetsRequest(':batchUpdate', { method: 'POST', body: JSON.stringify({ requests: gridGrowthRequests(sheetId, lastRow, formulaColumns, extraRows) }) });
+  return Array.from({ length: extraRows }, (unused, index) => lastRow + 1 + index);
+}
+
 export async function saveAddedPlayers(lineupWhenEditing, names, answer = 'Yes') {
   const lineup = currentVersionOf(lineupWhenEditing);
+  const missingRows = names.length - lineup.spareRows.length;
+  if (missingRows > 0) lineup.spareRows = [...lineup.spareRows, ...await growGrid(lineup.tabName, missingRows)];
   const additions = playersToAdd(lineup.spareRows, names, lineup.players);
   await confirmSheetStillMatches(additions.map(({ sheetRow }) => ({ address: cellAddress(lineup.tabName, 0, sheetRow), expected: '' })));
   await writeValues(additions.map(({ name, sheetRow }) => ({ range: `${cellAddress(lineup.tabName, 0, sheetRow)}:${cellAddress(lineup.tabName, RSVP_COLUMN_INDEX, sheetRow).split('!')[1]}`, values: [[name, answer]] })), 'RAW');

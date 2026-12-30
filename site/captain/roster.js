@@ -88,8 +88,6 @@ async function addToUpcomingGames(names) {
   const additions = upcomingGames()
     .map((lineup) => ({ lineup, missing: rosterNamesToAdd(names, lineup.players) }))
     .filter(({ missing }) => missing.length > 0);
-  const full = additions.find(({ lineup, missing }) => missing.length > lineup.spareRows.length);
-  if (full !== undefined) throw new Error(`${full.lineup.label} has no empty rows left. Add rows to its grid in the sheet first`);
   return Promise.all(additions.map(({ lineup, missing }) => saveAddedPlayers(lineup, missing, '')));
 }
 
