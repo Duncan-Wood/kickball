@@ -56,7 +56,10 @@ function autosavedField(game, [field, label, type]) {
     saved = value;
     autosave(() => saveGameField(game, field, value, previous), `${currentTitle(game)}: ${label.toLowerCase()}`).then((ok) => {
       if (ok) refreshSummary(game.id);
-      else saved = previous;
+      else {
+        saved = previous;
+        input.value = previous;
+      }
     });
   };
   input.addEventListener(type === 'text' ? 'blur' : 'change', save);
