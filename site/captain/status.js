@@ -49,11 +49,16 @@ function rememberUndo(undo, label) {
 }
 
 async function reloadAfterFailure(error) {
+  captain.saving = true;
+  updateUndoButton();
   setStatus(error.message, { isError: true });
   try {
     await window.fieldView.reloadLineups(undefined, await currentAccessToken());
   } catch (reloadError) {
     window.fieldView.showMessage('Could not reload the lineup after a failed save, reload the page', reloadError);
+  } finally {
+    captain.saving = false;
+    updateUndoButton();
   }
 }
 
