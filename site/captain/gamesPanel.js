@@ -16,6 +16,10 @@ function gameTitle(game) {
   return `${game.label === '' ? `Game ${game.id}` : game.label}${game.opponent === '' ? '' : ` vs ${game.opponent}`}`;
 }
 
+function currentTitle(game) {
+  return gameTitle(allScheduledGames().find((scheduled) => scheduled.id === game.id) ?? game);
+}
+
 function replySummary(game) {
   const lineup = window.fieldView.allLineups().find((candidate) => candidate.gameId === game.id);
   if (lineup === undefined) return '';
@@ -50,9 +54,12 @@ function autosavedField(game, [field, label, type]) {
     if (value === saved) return;
     const previous = saved;
     saved = value;
-    autosave(() => saveGameField(game, field, value, previous), `${gameTitle(game)}: ${label.toLowerCase()}`).then((ok) => {
+    autosave(() => saveGameField(game, field, value, previous), `${currentTitle(game)}: ${label.toLowerCase()}`).then((ok) => {
       if (ok) refreshSummary(game.id);
-      else saved = previous;
+      else {
+        saved = previous;
+        input.value = previous;
+      }
     });
   };
   input.addEventListener(type === 'text' ? 'blur' : 'change', save);
@@ -70,9 +77,9 @@ function gameEditor(game) {
       const undo = await createGameTabs([game.id]);
       captain.panelStale = true;
       return undo;
-    }, `Set up the lineup for ${gameTitle(game)}`)));
+    }, `Set up the lineup for ${currentTitle(game)}`)));
   }
-  actions.append(button('Archive', 'panel-action', () => saveEdit(() => archiveGame(game), `Archived ${gameTitle(game)}`)));
+  actions.append(button('Archive', 'panel-action', () => saveEdit(() => archiveGame(game), `Archived ${currentTitle(game)}`)));
   form.append(actions);
   return form;
 }

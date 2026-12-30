@@ -100,6 +100,7 @@ export async function saveGameField(game, field, value, previousValue) {
   const write = async (text) => {
     await writeValues([{ range: cell, values: [[text]] }]);
     await refreshScheduleRows();
+    await window.fieldView.reloadLineups(undefined, await currentAccessToken());
   };
   const putBack = async () => {
     await write(previousValue);
