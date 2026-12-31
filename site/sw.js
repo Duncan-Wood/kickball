@@ -5,9 +5,9 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
 function cacheKeyFor(request) {
-  const { pathname } = new URL(request.url);
+  const { origin, pathname } = new URL(request.url);
   const isTeamPage = request.mode === 'navigate' && (pathname.endsWith('/') || pathname.endsWith('/index.html'));
-  return isTeamPage ? new URL('index.html', self.registration.scope).href : request;
+  return isTeamPage ? new URL('index.html', self.registration.scope).href : origin + pathname;
 }
 
 self.addEventListener('fetch', (event) => {

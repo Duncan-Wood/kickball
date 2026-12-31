@@ -12,7 +12,6 @@ export const SCHEDULE_TAB_NAME = 'Schedule';
 export const SCHEDULE_ARCHIVED_COLUMN_INDEX = 7;
 export const NEW_GAME_TAB_NAME = 'New game (copy me)';
 export const COMMENTS_TAB_NAME = 'Comments';
-export const ERRORS_TAB_NAME = 'Errors';
 const CONFIG_SHEET_ID = 0;
 const ROSTER_SHEET_ID = 1;
 const SCHEDULE_SHEET_ID = 2;
