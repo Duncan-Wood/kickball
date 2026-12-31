@@ -3,13 +3,12 @@ import { CONFIG_TAB_NAME } from '../teamSettings.js';
 import { resetEditingState } from './fielding.js';
 import { loadRoster } from './roster.js';
 import { loadSchedule } from './schedule.js';
-import { askWorkerForAccess, currentAccessToken, pickSheet, refreshTabs } from './sheetApi.js';
+import { askWorkerForAccess, currentAccessToken, pickSheet, refreshTabs, signInThisTab } from './sheetApi.js';
 import { captain, element } from './state.js';
 import { setStatus } from './status.js';
 
 const CAPTAIN_DEVICE_KEY = 'kickball-captain-device';
 const CAPTAIN_LINK_HASH = '#captain';
-const HANDED_OFF_SIGN_IN_KEY = 'kickball-captain-sign-in';
 
 export function captainToolsOffered() {
   if (location.hash === CAPTAIN_LINK_HASH) return true;
@@ -20,17 +19,12 @@ export function captainToolsOffered() {
   }
 }
 
-export function takeHandedOffSignIn() {
-  try {
-    const handedOff = JSON.parse(sessionStorage.getItem(HANDED_OFF_SIGN_IN_KEY));
-    sessionStorage.removeItem(HANDED_OFF_SIGN_IN_KEY);
-    if (handedOff === null || location.hash !== CAPTAIN_LINK_HASH || Date.now() >= handedOff.expiresAt) return false;
-    captain.accessToken = handedOff.accessToken;
-    captain.accessTokenExpiresAt = handedOff.expiresAt;
-    return true;
-  } catch (storageUnavailable) {
-    return false;
-  }
+export function takeSignInThisTab() {
+  const remembered = signInThisTab();
+  if (remembered === null || location.hash !== CAPTAIN_LINK_HASH) return false;
+  captain.accessToken = remembered.accessToken;
+  captain.accessTokenExpiresAt = remembered.expiresAt;
+  return true;
 }
 
 function rememberCaptainDevice() {
