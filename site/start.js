@@ -1,4 +1,4 @@
-import { pickSheet } from './captain/sheetApi.js';
+import { forgetSignInThisTab, pickSheet, rememberSignInThisTab, signInThisTab } from './captain/sheetApi.js';
 import { findTeams } from './teams.js';
 import { createTeamSheet, saveTeamLinks } from './template.js';
 
@@ -8,7 +8,6 @@ const SHEET_ADDRESS_PREFIX = 'https://docs.google.com/spreadsheets/d/';
 
 const reconnectSlug = new URLSearchParams(location.search).get('reconnect');
 const SAVED_TEAMS_KEY = 'kickball-teams';
-const HANDED_OFF_SIGN_IN_KEY = 'kickball-captain-sign-in';
 let pendingId = null;
 let accessToken = null;
 
@@ -157,6 +156,7 @@ function teamAddress(slug) {
 
 async function finish(spreadsheetId) {
   const { slug } = await postToWorker('/api/connect', { pendingId, spreadsheetId });
+  pendingId = null;
   await saveTeamLinks(accessToken, spreadsheetId, teamAddress(slug));
   rememberTeam({ slug, spreadsheetId, teamName: element('team-name').value.trim(), seasonLabel: element('season-label').value.trim() });
   showTeamLink(slug, spreadsheetId);
@@ -197,11 +197,7 @@ async function establishSignIn() {
   const signInResult = await postToWorker('/api/signin', { code: await signIn() });
   pendingId = signInResult.pendingId;
   accessToken = signInResult.accessToken;
-  try {
-    sessionStorage.setItem(HANDED_OFF_SIGN_IN_KEY, JSON.stringify({ accessToken, expiresAt: Date.now() + signInResult.accessTokenExpiresIn * 1000 }));
-  } catch (storageUnavailable) {
-    return;
-  }
+  rememberSignInThisTab(accessToken, Date.now() + signInResult.accessTokenExpiresIn * 1000);
 }
 
 async function stopSharing(team, link) {
@@ -217,15 +213,35 @@ async function stopSharing(team, link) {
   });
 }
 
+async function showSignedIn() {
+  element('step-sign-in').hidden = true;
+  element('step-choose').hidden = false;
+  (await findTeams(accessToken)).forEach(rememberTeam);
+  showSavedTeams();
+}
+
+async function showSignedInThisTab() {
+  const remembered = reconnectSlug === null ? signInThisTab() : null;
+  if (remembered === null) return;
+  accessToken = remembered.accessToken;
+  try {
+    await showSignedIn();
+  } catch (signInNoLongerWorks) {
+    forgetSignInThisTab();
+    accessToken = null;
+    element('step-choose').hidden = true;
+    element('step-saved').hidden = true;
+    element('step-sign-in').hidden = false;
+  }
+}
+
 element('sign-in').addEventListener('click', (event) => runStep(event.target, async () => {
   await establishSignIn();
-  element('step-sign-in').hidden = true;
   if (reconnectSlug === null) {
-    element('step-choose').hidden = false;
-    (await findTeams(accessToken)).forEach(rememberTeam);
-    showSavedTeams();
+    await showSignedIn();
     return;
   }
+  element('step-sign-in').hidden = true;
   let reconnected = await postToWorker('/api/reconnect', { pendingId, slug: reconnectSlug });
   if (reconnected.needsPick) {
     await pickSheet(accessToken);
@@ -238,11 +254,12 @@ element('sign-in').addEventListener('click', (event) => runStep(event.target, as
 }));
 
 element('create-sheet').addEventListener('click', (event) => runStep(event.target, async () => {
+  if (pendingId === null) await establishSignIn();
   const { spreadsheetId } = await createTeamSheet(accessToken, element('team-name').value.trim(), element('season-label').value.trim(), Intl.DateTimeFormat().resolvedOptions().timeZone);
   await finish(spreadsheetId);
 }));
 
 ['team-name', 'season-label'].forEach((id) => element(id).addEventListener('input', updateTeamDetailsButtons));
 updateTeamDetailsButtons();
-showSavedTeams();
 showReconnectingTeam();
+showSignedInThisTab();

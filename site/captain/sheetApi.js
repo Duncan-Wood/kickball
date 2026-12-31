@@ -5,8 +5,35 @@ const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const SHEETS_ADDRESS = 'https://sheets.googleapis.com/v4/spreadsheets';
 const PICKER_SCRIPT = 'https://apis.google.com/js/api.js';
 const TOKEN_EXPIRY_MILLISECONDS_MARGIN = 60000;
+const SIGN_IN_THIS_TAB_KEY = 'kickball-captain-sign-in';
 
 export const SIGN_IN_SCRIPT = 'https://accounts.google.com/gsi/client';
+
+export function rememberSignInThisTab(accessToken, expiresAt) {
+  try {
+    sessionStorage.setItem(SIGN_IN_THIS_TAB_KEY, JSON.stringify({ accessToken, expiresAt }));
+  } catch (storageUnavailable) {
+    return;
+  }
+}
+
+export function forgetSignInThisTab() {
+  try {
+    sessionStorage.removeItem(SIGN_IN_THIS_TAB_KEY);
+  } catch (storageUnavailable) {
+    return;
+  }
+}
+
+export function signInThisTab() {
+  try {
+    const remembered = JSON.parse(sessionStorage.getItem(SIGN_IN_THIS_TAB_KEY));
+    if (remembered === null || Date.now() >= remembered.expiresAt - TOKEN_EXPIRY_MILLISECONDS_MARGIN) return null;
+    return remembered;
+  } catch (storageUnavailable) {
+    return null;
+  }
+}
 
 const scriptLoads = new Map();
 
@@ -37,6 +64,7 @@ async function requestAccessToken(prompt) {
         }
         captain.accessToken = response.access_token;
         captain.accessTokenExpiresAt = Date.now() + Number(response.expires_in) * 1000;
+        rememberSignInThisTab(captain.accessToken, captain.accessTokenExpiresAt);
         resolve(captain.accessToken);
       },
       error_callback: (error) => reject(new Error(`Google sign-in was not completed (${error.type})`)),
