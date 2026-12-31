@@ -23,7 +23,7 @@ export function loadScript(address) {
   return scriptLoads.get(address);
 }
 
-export async function requestAccessToken(prompt) {
+async function requestAccessToken(prompt) {
   await loadScript(SIGN_IN_SCRIPT);
   return new Promise((resolve, reject) => {
     google.accounts.oauth2.initTokenClient({

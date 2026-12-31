@@ -11,7 +11,6 @@ const DOCK_CLEARANCE_PIXELS = 16;
 const andList = new Intl.ListFormat(document.documentElement.lang, { type: 'conjunction' });
 const HINTS = {
   elsewhere: 'Pick an inning above to edit the field.',
-  empty: 'Nobody has said yes yet. Mark who is coming on RSVPs, then set the lineup here.',
 };
 
 let keyboardNavigating = false;
@@ -236,7 +235,7 @@ export function copyInningControls(lineup, inField) {
 
 export function fieldingPanel(lineup, inField) {
   if (!inField) return [node('p', 'captain-hint', HINTS.elsewhere)];
-  if (!lineup.players.some((player) => player.attending)) return [node('p', 'captain-hint', HINTS.empty), button('Go to RSVPs', 'panel-action primary', () => chooseArea('rsvps'))];
+  if (!lineup.players.some((player) => player.attending)) return [button('Go to RSVPs', 'panel-action primary', () => chooseArea('rsvps'))];
   return copyLineupButton(lineup);
 }
 
