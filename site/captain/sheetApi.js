@@ -126,18 +126,28 @@ export async function sheetsRequest(path, options = {}, alreadyRetried = false) 
   return response.json();
 }
 
-export async function inviteEditor(emailAddress, emailMessage, alreadyRetried = false) {
+async function addEditor(emailAddress, sendNotificationEmail) {
   const accessToken = await currentAccessToken();
-  const query = new URLSearchParams({ sendNotificationEmail: 'true', emailMessage });
-  const response = await fetch(`${DRIVE_FILES_ADDRESS}/${captain.spreadsheetId}/permissions?${query}`, {
+  return fetch(`${DRIVE_FILES_ADDRESS}/${captain.spreadsheetId}/permissions?sendNotificationEmail=${sendNotificationEmail}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ type: 'user', role: 'writer', emailAddress }),
   });
+}
+
+async function needsGoogleEmail(response) {
+  if (response.status !== 400) return false;
+  const { error } = await response.json();
+  return error.errors.some(({ reason }) => reason === 'invalidSharingRequest');
+}
+
+export async function inviteEditor(emailAddress, alreadyRetried = false) {
+  let response = await addEditor(emailAddress, false);
   if (response.status === 401 && !alreadyRetried) {
     captain.accessToken = null;
-    return inviteEditor(emailAddress, emailMessage, true);
+    return inviteEditor(emailAddress, true);
   }
+  if (await needsGoogleEmail(response)) response = await addEditor(emailAddress, true);
   if (response.status === 403) throw new Error('Google will not let you share this sheet. Ask the captain who made it to invite them');
   if (!response.ok) throw new Error(`Google could not invite ${emailAddress} (${response.status})`);
 }
