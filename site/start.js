@@ -8,6 +8,7 @@ const SHEET_ADDRESS_PREFIX = 'https://docs.google.com/spreadsheets/d/';
 
 const reconnectSlug = new URLSearchParams(location.search).get('reconnect');
 const SAVED_TEAMS_KEY = 'kickball-teams';
+const HANDED_OFF_SIGN_IN_KEY = 'kickball-captain-sign-in';
 let pendingId = null;
 let accessToken = null;
 
@@ -196,6 +197,11 @@ async function establishSignIn() {
   const signInResult = await postToWorker('/api/signin', { code: await signIn() });
   pendingId = signInResult.pendingId;
   accessToken = signInResult.accessToken;
+  try {
+    sessionStorage.setItem(HANDED_OFF_SIGN_IN_KEY, JSON.stringify({ accessToken, expiresAt: Date.now() + signInResult.accessTokenExpiresIn * 1000 }));
+  } catch (storageUnavailable) {
+    return;
+  }
 }
 
 async function stopSharing(team, link) {

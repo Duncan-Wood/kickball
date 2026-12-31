@@ -125,7 +125,7 @@ async function signIn(request, environment) {
   const pendingId = newTeamSlug();
   const refreshToken = await encryptToken(tokens.refresh_token, environment.TOKEN_ENCRYPTION_KEY);
   await environment.TEAMS.put(`pending:${pendingId}`, refreshToken, { expirationTtl: PENDING_SIGN_IN_SECONDS });
-  return { pendingId, accessToken: tokens.access_token };
+  return { pendingId, accessToken: tokens.access_token, accessTokenExpiresIn: tokens.expires_in };
 }
 
 async function connect(request, environment) {

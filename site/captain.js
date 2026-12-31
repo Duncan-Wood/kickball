@@ -6,7 +6,7 @@ import { chooseArea } from './captain/navigation.js';
 import { playersPanel } from './captain/people.js';
 import { rosterPanel } from './captain/rosterPanel.js';
 import { SIGN_IN_SCRIPT, loadScript, unexpiredAccessToken } from './captain/sheetApi.js';
-import { captainToolsOffered, firstAreaWithoutLineup, toggleCaptainView } from './captain/session.js';
+import { captainToolsOffered, firstAreaWithoutLineup, startCaptainMode, takeHandedOffSignIn, toggleCaptainView } from './captain/session.js';
 import { ADD_FOCUS_KEY, AREAS, LINEUP_AREAS, captain, element } from './captain/state.js';
 import { redoLatest, undoLatest, updateUndoButton } from './captain/status.js';
 import { node } from './captain/dom.js';
@@ -72,7 +72,13 @@ function renderAreaButtons(lineup) {
   if (lineup !== null) rsvpsButton.append(node('span', 'area-count', String(headcount(lineup.players).playing)));
 }
 
+let handOffChecked = false;
+
 function afterRender() {
+  if (!handOffChecked) {
+    handOffChecked = true;
+    if (!captain.active && takeHandedOffSignIn()) startCaptainMode();
+  }
   const inField = window.fieldView.inFieldMode();
   const isFielding = captain.area === 'lineup';
   const editing = isEditing();

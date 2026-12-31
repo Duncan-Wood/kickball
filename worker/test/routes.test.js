@@ -48,13 +48,14 @@ test('a team code nobody connected is refused without calling Google', async () 
   });
 });
 
-test('signing in stores only an encrypted refresh token and hands back the access token', async () => {
+test('signing in stores only an encrypted refresh token and hands back the access token and how long it lasts', async () => {
   const environment = await environmentWithTeam();
-  const google = (call) => (call.address.includes('oauth2') ? Response.json({ access_token: 'access', refresh_token: 'refresh-from-google' }) : undefined);
+  const google = (call) => (call.address.includes('oauth2') ? Response.json({ access_token: 'access', expires_in: 3599, refresh_token: 'refresh-from-google' }) : undefined);
   await withGoogle(google, async () => {
     const body = await answer(post('/api/signin', { code: 'auth-code' }), environment);
     assert.equal(body.ok, true);
     assert.equal(body.accessToken, 'access');
+    assert.equal(body.accessTokenExpiresIn, 3599);
     const stored = environment.TEAMS.data.get(`pending:${body.pendingId}`);
     assert.equal(stored.includes('refresh-from-google'), false);
     assert.equal(await decryptToken(stored, ENCRYPTION_KEY), 'refresh-from-google');
