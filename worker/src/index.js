@@ -155,10 +155,7 @@ async function verifiedCaptain(request, environment) {
 
 async function reconnect(request, environment) {
   const { pendingId, slug, stored, refreshToken, config } = await verifiedCaptain(request, environment);
-  if (config === null) {
-    await environment.TEAMS.delete(`team:${slug}`);
-    throw new SheetGoneError('This team\'s sheet was deleted from Google Drive. Ask your captain to set the team up again');
-  }
+  if (config === null) return { needsPick: true };
   await environment.TEAMS.put(`team:${slug}`, JSON.stringify({ ...stored, refreshToken, connectedAt: new Date().toISOString() }));
   await environment.TEAMS.delete(`pending:${pendingId}`);
   return { slug, spreadsheetId: stored.spreadsheetId, teamName: config.teamName, seasonLabel: config.seasonLabel };

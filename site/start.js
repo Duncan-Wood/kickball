@@ -1,3 +1,4 @@
+import { pickSheet } from './captain/sheetApi.js';
 import { findTeams } from './teams.js';
 import { createTeamSheet, saveTeamLinks } from './template.js';
 
@@ -108,6 +109,13 @@ async function showTeamProblem(team, item) {
   item.append(problem);
 }
 
+function showReconnectingTeam() {
+  if (reconnectSlug === null) return;
+  const team = savedTeams().find((saved) => saved.slug === reconnectSlug);
+  element('sign-in-heading').textContent = team === undefined ? 'Reconnect your team' : `Reconnect ${team.teamName} · ${team.seasonLabel}`;
+  element('back-to-teams').hidden = false;
+}
+
 function showSavedTeams() {
   const teams = savedTeams();
   if (reconnectSlug !== null) return;
@@ -212,7 +220,13 @@ element('sign-in').addEventListener('click', (event) => runStep(event.target, as
     showSavedTeams();
     return;
   }
-  const { slug, spreadsheetId, teamName, seasonLabel } = await postToWorker('/api/reconnect', { pendingId, slug: reconnectSlug });
+  let reconnected = await postToWorker('/api/reconnect', { pendingId, slug: reconnectSlug });
+  if (reconnected.needsPick) {
+    await pickSheet(accessToken);
+    reconnected = await postToWorker('/api/reconnect', { pendingId, slug: reconnectSlug });
+    if (reconnected.needsPick) throw new Error('Google cannot find this team\'s sheet. If it is in your Drive trash, restore it and reconnect again');
+  }
+  const { slug, spreadsheetId, teamName, seasonLabel } = reconnected;
   rememberTeam({ slug, spreadsheetId, teamName, seasonLabel });
   showTeamLink(slug, spreadsheetId);
 }));
@@ -225,3 +239,4 @@ element('create-sheet').addEventListener('click', (event) => runStep(event.targe
 ['team-name', 'season-label'].forEach((id) => element(id).addEventListener('input', updateTeamDetailsButtons));
 updateTeamDetailsButtons();
 showSavedTeams();
+showReconnectingTeam();
