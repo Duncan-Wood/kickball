@@ -3,6 +3,7 @@ import { captain } from './state.js';
 const { workerAddress, googleClientId, googleApiKey, googleProjectNumber } = window.KICKBALL;
 const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const SHEETS_ADDRESS = 'https://sheets.googleapis.com/v4/spreadsheets';
+const DRIVE_FILES_ADDRESS = 'https://www.googleapis.com/drive/v3/files';
 const PICKER_SCRIPT = 'https://apis.google.com/js/api.js';
 const TOKEN_EXPIRY_MILLISECONDS_MARGIN = 60000;
 const SIGN_IN_THIS_TAB_KEY = 'kickball-captain-sign-in';
@@ -123,6 +124,22 @@ export async function sheetsRequest(path, options = {}, alreadyRetried = false) 
   if (response.status === 403 || response.status === 404) throw new Error('Google says you can no longer edit this sheet');
   if (!response.ok) throw new Error(`Google could not save the change (${response.status})`);
   return response.json();
+}
+
+export async function inviteEditor(emailAddress, emailMessage, alreadyRetried = false) {
+  const accessToken = await currentAccessToken();
+  const query = new URLSearchParams({ sendNotificationEmail: 'true', emailMessage });
+  const response = await fetch(`${DRIVE_FILES_ADDRESS}/${captain.spreadsheetId}/permissions?${query}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'user', role: 'writer', emailAddress }),
+  });
+  if (response.status === 401 && !alreadyRetried) {
+    captain.accessToken = null;
+    return inviteEditor(emailAddress, emailMessage, true);
+  }
+  if (response.status === 403) throw new Error('Google will not let you share this sheet. Ask the captain who made it to invite them');
+  if (!response.ok) throw new Error(`Google could not invite ${emailAddress} (${response.status})`);
 }
 
 export async function refreshTabs() {

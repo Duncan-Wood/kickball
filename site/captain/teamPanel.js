@@ -1,6 +1,7 @@
 import { CONFIG_FIELDS, FONTS, STRIPE_STYLES, configFromSettings, settingProblem, settingsFromConfig, settingsWithDefaults } from '../teamSettings.js';
 import { COMMENTS_TAB_NAME } from '../template.js';
 import { button, formField, node, selectField } from './dom.js';
+import { inviteEditor } from './sheetApi.js';
 import { saveTeamSettings } from './settings.js';
 import { captain } from './state.js';
 import { autosave, setStatus } from './status.js';
@@ -105,17 +106,38 @@ function linkRow(labelText, link) {
   return row;
 }
 
+function inviteForm(captainLink) {
+  const form = node('form', 'invite-form');
+  const field = formField('Add a co-captain', 'email', 'email', '');
+  const input = field.querySelector('input');
+  input.required = true;
+  input.autocomplete = 'off';
+  input.placeholder = 'Email address';
+  const invite = node('button', 'panel-action primary', 'Invite');
+  invite.type = 'submit';
+  form.append(field, invite);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const emailAddress = input.value.trim();
+    invite.disabled = true;
+    setStatus(`Inviting ${emailAddress}…`, { sticky: true });
+    inviteEditor(emailAddress, `You can now edit the lineup. Open this link to start: ${captainLink}`).then(() => {
+      input.value = '';
+      setStatus(`Google emailed ${emailAddress} the co-captain link`);
+    }, (error) => setStatus(error.message, { isError: true })).finally(() => { invite.disabled = false; });
+  });
+  return form;
+}
+
 function shareLinkRows() {
   const link = `${location.origin}${location.pathname}?team=${window.fieldView.teamCode}`;
+  const captainLink = `${link}#captain`;
   const links = node('div', 'share-links');
-  const coCaptainSteps = node('p', 'captain-hint', 'To add a co-captain, open the sheet, choose Share and add them as an Editor. Then send them the co-captain link. ');
-  coCaptainSteps.append(externalLink('Open the sheet ↗', sheetAddress()));
   links.append(
     linkRow('Link for players', link),
-    linkRow('Link for co-captains', `${link}#captain`),
-    coCaptainSteps,
+    linkRow('Link for co-captains', captainLink),
   );
-  return [links];
+  return [links, inviteForm(captainLink)];
 }
 
 function redrawPanel() {
