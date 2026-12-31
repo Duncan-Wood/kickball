@@ -1,7 +1,6 @@
 import { canShareImages, saveLineup, shareLineup } from './lineupImage.js';
 import { shortNames } from './names.js';
 import { readableColors } from './theme.js';
-import { reportError } from './errorLog.js';
 
 const FIELD_SPOTS = {
   LF: [48, 152], LC: [118, 92], CF: [200, 64], RC: [282, 92], RF: [352, 152],
@@ -733,7 +732,6 @@ async function submitCommentForm(event) {
 }
 
 function showFailure(title, error, { retrying = false } = {}) {
-  reportError(error, title);
   const panel = document.getElementById('error-panel');
   const heading = document.createElement('strong');
   heading.textContent = title;

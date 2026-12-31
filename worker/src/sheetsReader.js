@@ -65,9 +65,15 @@ export async function readTeamSheet(accessToken, spreadsheetId, now = new Date()
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: overview.properties.timeZone }).format(now);
   const rowsByTab = new Map(detail.sheets.map((sheet) => [sheet.properties.title, normalizedRows(sheet)]));
   const archived = archivedGameIds(rowsByTab.get(SCHEDULE_TAB_NAME) ?? []);
-  const { lineups, problems } = orderedLineups(tabNames
-    .filter(isCurrentLineupTab)
-    .map((tabName) => readLineup(tabName, rowsByTab.get(tabName)))
-    .filter((lineup) => !archived.has(lineup.gameId)));
-  return { config: readConfig(rowsByTab.get(CONFIG_TAB_NAME) ?? null), lineups, problems, activeTabName: defaultLineupTabName(lineups, today) };
+  const unreadableTabProblems = [];
+  const readableLineups = tabNames.filter(isCurrentLineupTab).flatMap((tabName) => {
+    try {
+      return [readLineup(tabName, rowsByTab.get(tabName))];
+    } catch (error) {
+      unreadableTabProblems.push(`${error.message}, so it is hidden`);
+      return [];
+    }
+  });
+  const { lineups, problems } = orderedLineups(readableLineups.filter((lineup) => !archived.has(lineup.gameId)));
+  return { config: readConfig(rowsByTab.get(CONFIG_TAB_NAME) ?? null), lineups, problems: [...unreadableTabProblems, ...problems], activeTabName: defaultLineupTabName(lineups, today) };
 }

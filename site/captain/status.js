@@ -1,4 +1,3 @@
-import { reportError } from '../errorLog.js';
 import { currentAccessToken } from './sheetApi.js';
 import { captain, element } from './state.js';
 
@@ -82,7 +81,6 @@ export function queueEdit(work, label) {
       queueGeneration += 1;
       captain.queuedSaves = 0;
       updateUndoButton();
-      reportError(error, label);
       await reloadAfterFailure(error);
       return false;
     }
@@ -134,7 +132,6 @@ export function saveEdit(work, label) {
       });
       return true;
     } catch (error) {
-      reportError(error, label);
       window.fieldView.rerender();
       setStatus(error.message, { isError: true });
       return false;
@@ -156,7 +153,6 @@ async function stepThroughHistory(fromKey, toKey, startText, doneText) {
       setStatus(`${doneText}: ${entry.label}`);
     });
   } catch (error) {
-    reportError(error, `${doneText}: ${entry.label}`);
     await reloadAfterFailure(error);
   }
 }

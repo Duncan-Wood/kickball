@@ -1,7 +1,6 @@
 import { accessTokenFromRefreshToken, ConnectionExpiredError, exchangeAuthorizationCode } from './google.js';
 import { shortNames } from '../../site/names.js';
 import { appendComment, COMMENTS_PER_HOUR, validatedComment } from './comments.js';
-import { appendErrorReport, ERRORS_PER_HOUR, validatedErrorReport } from './errors.js';
 import { RateLimitedError, readTeamSheet, SheetGoneError } from './sheetsReader.js';
 import { decryptToken, encryptToken, newTeamSlug } from './tokens.js';
 
@@ -12,7 +11,6 @@ const RATE_LIMIT_COOLDOWN_SECONDS = 60;
 const TEAM_ROUTE = /^\/api\/team\/([a-z0-9]{12})(\/comment)?$/;
 const CAPTAIN_ROUTE = /^\/api\/team\/([a-z0-9]{12})\/captain$/;
 const FRESH_ROUTE = /^\/api\/team\/([a-z0-9]{12})\/fresh$/;
-const ERROR_ROUTE = /^\/api\/team\/([a-z0-9]{12})\/error$/;
 const DRIVE_FILES_ADDRESS = 'https://www.googleapis.com/drive/v3/files';
 
 const UNKNOWN_TEAM_MESSAGE = 'This team link is not recognized. Ask your captain for a new one';
@@ -62,6 +60,23 @@ function cacheJson(context, key, value, seconds) {
 }
 
 async function readFromGoogle(slug, environment, context) {
+  try {
+    const { spreadsheetId, accessToken } = await loadTeam(slug, environment);
+    const payload = { ...(await readTeamSheet(accessToken, spreadsheetId)), readAt: new Date().toISOString() };
+    const publicPayload = withShortNames(payload);
+    cacheJson(context, cacheKey('team', slug), publicPayload, FRESH_READ_SECONDS);
+    cacheJson(context, cacheKey('stale', slug), publicPayload, STALE_READ_SECONDS);
+    cacheJson(context, cacheKey('captain', slug), payload, FRESH_READ_SECONDS);
+    return payload;
+  } catch (error) {
+    if (error instanceof RateLimitedError) cacheJson(context, cacheKey('cooldown', slug), true, RATE_LIMIT_COOLDOWN_SECONDS);
+    return forgetTeamIfSheetGone(slug, error, environment);
+  }
+}
+
+async function publicTeamPayload(slug, environment, context) {
+  const fresh = await cachedJson(cacheKey('team', slug));
+  if (fresh !== undefined) return fresh;
   const lastGood = await cachedJson(cacheKey('stale', slug));
   if (await cachedJson(cacheKey('cooldown', slug)) !== undefined) {
     if (await environment.TEAMS.get(`team:${slug}`) === null) throw new UnknownTeamError(UNKNOWN_TEAM_MESSAGE);
@@ -69,22 +84,19 @@ async function readFromGoogle(slug, environment, context) {
     return lastGood;
   }
   try {
-    const { spreadsheetId, accessToken } = await loadTeam(slug, environment);
-    const payload = { ...(await readTeamSheet(accessToken, spreadsheetId)), readAt: new Date().toISOString() };
-    cacheJson(context, cacheKey('team', slug), payload, FRESH_READ_SECONDS);
-    cacheJson(context, cacheKey('stale', slug), payload, STALE_READ_SECONDS);
-    return payload;
+    return withShortNames(await readFromGoogle(slug, environment, context));
   } catch (error) {
-    if (!(error instanceof RateLimitedError)) return forgetTeamIfSheetGone(slug, error, environment);
-    cacheJson(context, cacheKey('cooldown', slug), true, RATE_LIMIT_COOLDOWN_SECONDS);
-    if (lastGood === undefined) throw error;
+    if (!(error instanceof RateLimitedError) || lastGood === undefined) throw error;
     return lastGood;
   }
 }
 
-async function teamPayload(slug, environment, context) {
-  const fresh = await cachedJson(cacheKey('team', slug));
-  if (fresh !== undefined) return fresh;
+async function captainTeamPayload(slug, fromCache, environment, context) {
+  if (fromCache) {
+    const recent = await cachedJson(cacheKey('captain', slug));
+    if (recent !== undefined) return recent;
+  }
+  if (await cachedJson(cacheKey('cooldown', slug)) !== undefined) throw new RateLimitedError();
   return readFromGoogle(slug, environment, context);
 }
 
@@ -156,7 +168,7 @@ async function disconnect(request, environment) {
   const { pendingId, slug, config } = await verifiedCaptain(request, environment);
   await environment.TEAMS.delete(`team:${slug}`);
   await environment.TEAMS.delete(`pending:${pendingId}`);
-  await Promise.all(['team', 'stale', 'cooldown'].map((kind) => caches.default.delete(cacheKey(kind, slug))));
+  await Promise.all(['team', 'stale', 'captain', 'cooldown'].map((kind) => caches.default.delete(cacheKey(kind, slug))));
   return { sheetGone: config === null };
 }
 
@@ -169,7 +181,7 @@ async function freshTeamPayload(request, slug, environment, context) {
   const { accessToken, fromCache } = await request.json();
   const { access } = await editorAccess(accessToken, slug, environment);
   if (access !== 'editor') throw new Error('Open Captain tools again and pick the team sheet');
-  return fromCache === true ? teamPayload(slug, environment, context) : readFromGoogle(slug, environment, context);
+  return captainTeamPayload(slug, fromCache === true, environment, context);
 }
 
 async function editorAccess(accessToken, slug, environment) {
@@ -187,7 +199,7 @@ async function editorAccess(accessToken, slug, environment) {
 async function handleTeam(request, slug, isComment, environment, context) {
   if (!isComment) {
     if (request.method !== 'GET') throw new Error('This address only answers reads. Suggestions go to its /comment address');
-    const payload = withShortNames(await teamPayload(slug, environment, context));
+    const payload = await publicTeamPayload(slug, environment, context);
     const requestedTab = new URL(request.url).searchParams.get('tab');
     if (requestedTab === null) return payload;
     const lineup = payload.lineups.find((candidate) => candidate.tabName === requestedTab);
@@ -196,20 +208,12 @@ async function handleTeam(request, slug, isComment, environment, context) {
   }
   const { action, tab, text } = await request.json();
   if (action !== 'comment') throw new Error(`Unknown action "${action}"`);
-  const payload = await teamPayload(slug, environment, context);
+  const payload = await publicTeamPayload(slug, environment, context);
   if (!payload.config.suggestionBox) throw new Error('The suggestion box is turned off');
   const trimmedComment = validatedComment(tab, text, payload.lineups.map((lineup) => lineup.tabName));
   if (!(await allowThisHour('comments', slug, COMMENTS_PER_HOUR))) throw new Error('Too many suggestions this hour, try again later');
   const { spreadsheetId, accessToken } = await loadTeam(slug, environment);
   await appendComment(accessToken, spreadsheetId, tab, trimmedComment);
-  return {};
-}
-
-async function recordError(request, slug, environment) {
-  const report = validatedErrorReport(await request.json());
-  if (!(await allowThisHour('errors', slug, ERRORS_PER_HOUR))) throw new Error('Too many error reports this hour');
-  const { spreadsheetId, accessToken } = await loadTeam(slug, environment);
-  await appendErrorReport(accessToken, spreadsheetId, report);
   return {};
 }
 
@@ -229,8 +233,6 @@ export default {
       if (request.method === 'POST' && captainMatch !== null) return jsonResponse({ ok: true, ...(await captainAccess(request, captainMatch[1], environment)) }, 200, request, environment);
       const freshMatch = FRESH_ROUTE.exec(pathname);
       if (request.method === 'POST' && freshMatch !== null) return jsonResponse({ ok: true, ...(await freshTeamPayload(request, freshMatch[1], environment, context)) }, 200, request, environment);
-      const errorMatch = ERROR_ROUTE.exec(pathname);
-      if (request.method === 'POST' && errorMatch !== null) return jsonResponse({ ok: true, ...(await recordError(request, errorMatch[1], environment)) }, 200, request, environment);
       const teamMatch = TEAM_ROUTE.exec(pathname);
       if (teamMatch !== null) {
         const body = await handleTeam(request, teamMatch[1], teamMatch[2] !== undefined, environment, context);
@@ -238,7 +240,7 @@ export default {
       }
       return jsonResponse({ ok: false, error: 'Not found' }, 404, request, environment);
     } catch (error) {
-      console.error(pathname, error);
+      console.error(pathname, error.constructor.name);
       return jsonResponse({ ok: false, error: error.message, ...(error instanceof ConnectionExpiredError && { reconnect: true }), ...(error instanceof SheetGoneError && { gone: true }), ...(error instanceof UnknownTeamError && { unknown: true }) }, 200, request, environment);
     }
   },

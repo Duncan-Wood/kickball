@@ -115,7 +115,7 @@ function readPlayers(tabName, rows, { headerRowIndex, openSpotsRowIndex, inningC
       const name = row[0].text.trim();
       const answer = (row[RSVP_COLUMN_INDEX]?.text ?? '').trim().toLowerCase();
       if (answer !== '' && !RSVP_ANSWERS.includes(answer)) {
-        throw new Error(`Tab "${tabName}": the RSVP for "${name}" must be Yes, Maybe, No or blank`);
+        throw new Error(`Tab "${tabName}": the RSVP in row ${sheetRow} must be Yes, Maybe, No or blank`);
       }
       return {
         name,

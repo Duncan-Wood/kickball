@@ -120,7 +120,7 @@ test('position preferences never reach the lineup', () => {
 
 test('an unknown RSVP fails loudly', () => {
   const rows = rsvpRows([rowOf('Chad S', 'Yes', 'SS', 'P', '', ''), rowOf('Emma E', 'Probably', 'P', 'SS', '', '')]);
-  assert.throws(() => readLineup('Game 2 Lineup', rows), /RSVP for "Emma E" must be Yes, Maybe, No or blank/);
+  assert.throws(() => readLineup('Game 2 Lineup', rows), /RSVP in row \d+ must be Yes, Maybe, No or blank/);
 });
 
 test('the label comes from the game number and date, or the tab name', () => {
