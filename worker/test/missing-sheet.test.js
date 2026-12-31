@@ -69,13 +69,14 @@ test('stop sharing works once the sheet is deleted and says the sheet is gone', 
   assert.equal(environment.TEAMS.data.has(`pending:${PENDING_ID}`), false);
 });
 
-test('reconnecting a deleted sheet removes the team record and fails', async () => {
+test('reconnecting with a sign-in that cannot see the sheet asks for it to be picked and keeps the team', async () => {
   const environment = await environmentWithTeam();
   const request = new Request('https://worker.test/api/reconnect', { method: 'POST', body: JSON.stringify({ pendingId: PENDING_ID, slug: SLUG }) });
   const body = await withGoogleAnswering(404, async () => (await worker.fetch(request, environment, noContext)).json());
-  assert.equal(body.ok, false);
-  assert.equal(body.gone, true);
-  assert.equal(environment.TEAMS.data.has(`team:${SLUG}`), false);
+  assert.equal(body.ok, true);
+  assert.equal(body.needsPick, true);
+  assert.equal(environment.TEAMS.data.has(`team:${SLUG}`), true);
+  assert.equal(environment.TEAMS.data.has(`pending:${PENDING_ID}`), true);
 });
 
 test('a sheet moved to the trash counts as deleted, even though Google still reads it', async () => {
