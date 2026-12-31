@@ -14,7 +14,8 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || new URL(request.url).origin !== location.origin) return;
   const key = cacheKeyFor(request);
-  event.respondWith(fetch(request).then(
+  const current = request.mode === 'navigate' ? fetch(request.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(request);
+  event.respondWith(current.then(
     async (response) => {
       if (response.ok) (await caches.open(CACHE_NAME)).put(key, response.clone());
       return response;
