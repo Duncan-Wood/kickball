@@ -106,20 +106,10 @@ function linkRow(labelText, link) {
   return row;
 }
 
-function emailLink(emailAddress, subject, text) {
-  location.href = `mailto:${encodeURIComponent(emailAddress)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
-}
-
-function sendLink(emailAddress, teamName, captainLink) {
+function emailLink(emailAddress, teamName, captainLink) {
   const subject = `Co-captain of ${teamName}`;
-  const text = `You're a co-captain of ${teamName}. Open this link to edit the lineup: ${captainLink}`;
-  if (navigator.share === undefined) {
-    emailLink(emailAddress, subject, text);
-    return;
-  }
-  navigator.share({ text }).catch((error) => {
-    if (error.name !== 'AbortError') emailLink(emailAddress, subject, text);
-  });
+  const body = `You're a co-captain of ${teamName}. Open this link to edit the lineup: ${captainLink}`;
+  location.href = `mailto:${encodeURIComponent(emailAddress)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
 function inviteForm(captainLink) {
@@ -138,7 +128,7 @@ function inviteForm(captainLink) {
     invite.disabled = true;
     setStatus(`Sharing the sheet with ${emailAddress}…`, { sticky: true });
     const invited = inviteEditor(emailAddress);
-    sendLink(emailAddress, settingsFromConfig(window.fieldView.currentConfig()).teamName, captainLink);
+    emailLink(emailAddress, settingsFromConfig(window.fieldView.currentConfig()).teamName, captainLink);
     invited.then(() => {
       input.value = '';
       setStatus(`Shared the sheet with ${emailAddress}`);
