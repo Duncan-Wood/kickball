@@ -286,6 +286,12 @@ a:focus-visible, button:focus-visible, select:focus-visible, textarea:focus-visi
 .share-link-label { font-size: 15px; font-weight: 600; }
 .share-link-address { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--muted); }
 .share-link-action { flex: none; padding: 4px 12px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 13px; font-weight: 600; }
+.captains-card { border: 1px solid var(--border); border-radius: 12px; background: #fff; overflow: hidden; }
+.captains-card > * + * { border-top: 1px solid var(--border); }
+.captains-card .share-link { margin-top: 0; border-width: 0; border-radius: 0; }
+.captains-card .captain-hint { margin: 0; padding: 10px 14px; }
+.captains-card button.share-link-action { border: 0; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.captain-role { flex: none; font-size: 13px; font-weight: 600; color: var(--muted); }
 .color-row { display: flex; gap: 8px; }
 .color-row input[type="color"] { flex: none; width: 56px; }
 .color-row input[type="text"] { flex: 1; font-family: ui-monospace, Menlo, monospace; text-transform: lowercase; }

@@ -1,6 +1,7 @@
 import { CONFIG_FIELDS, FONTS, STRIPE_STYLES, configFromSettings, settingProblem, settingsFromConfig, settingsWithDefaults } from '../teamSettings.js';
 import { COMMENTS_TAB_NAME } from '../template.js';
 import { button, formField, node, selectField } from './dom.js';
+import { removeCoCaptain } from './captains.js';
 import { createInvite } from './sheetApi.js';
 import { saveTeamSettings } from './settings.js';
 import { captain } from './state.js';
@@ -125,16 +126,33 @@ function sendInvite(link) {
 function inviteRow(link) {
   const row = button('', 'share-link', () => sendInvite(link));
   const text = node('span', 'share-link-text');
-  text.append(node('span', 'share-link-label', 'Invite a co-captain'), node('span', 'share-link-address', 'Each invite works once, for a week'));
+  text.append(node('span', 'share-link-label', '+ Invite a co-captain'));
   row.append(text, node('span', 'share-link-action', navigator.share === undefined ? 'Copy' : 'Share'));
   return row;
+}
+
+function captainRow(person) {
+  const row = node('div', 'share-link');
+  const text = node('span', 'share-link-text');
+  text.append(node('span', 'share-link-label', person.name || person.emailAddress), node('span', 'share-link-address', person.emailAddress));
+  row.append(text, person.isOwner ? node('span', 'captain-role', 'Captain') : button('Remove', 'share-link-action', () => removeCoCaptain(person)));
+  return row;
+}
+
+function captainsCard(link) {
+  const card = node('div', 'captains-card');
+  if (captain.captainsError !== null) card.append(node('p', 'captain-hint', captain.captainsError));
+  else if (captain.captains === null) card.append(node('p', 'captain-hint', 'Loading captains…'));
+  else card.append(...captain.captains.map(captainRow));
+  card.append(inviteRow(link));
+  return card;
 }
 
 function shareLinkRows() {
   const link = `${location.origin}${location.pathname}?team=${window.fieldView.teamCode}`;
   const links = node('div', 'share-links');
-  links.append(linkRow('Link for players', link), inviteRow(link));
-  return [links];
+  links.append(linkRow('Link for players', link));
+  return [node('p', 'captain-subheading', 'Captains'), captainsCard(link), links];
 }
 
 function redrawPanel() {

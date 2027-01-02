@@ -70,7 +70,7 @@ test('if Google refuses the share, the invite still works for another try', asyn
   const environment = await environmentWithInvite();
   await withGoogle(google({ shareStatus: 403 }), async () => {
     const body = await answer(post(`/api/team/${SLUG}/join`, { accessToken: 'jim-token', code: CODE }), environment);
-    assert.match(body.error, /could not add you/);
+    assert.match(body.error, /could not share the team sheet/);
     assert.equal(inviteKeys(environment).length, 1);
   });
 });

@@ -111,6 +111,18 @@ export async function createInvite(code) {
   await postToWorker('invite', { accessToken: await currentAccessToken(), code });
 }
 
+export async function listCaptains() {
+  return (await postToWorker('captains', { accessToken: await currentAccessToken() })).captains;
+}
+
+export async function removeCaptain(permissionId) {
+  await postToWorker('captains/remove', { accessToken: await currentAccessToken(), permissionId });
+}
+
+export async function addCaptain(emailAddress) {
+  await postToWorker('captains/add', { accessToken: await currentAccessToken(), emailAddress });
+}
+
 export async function joinTeam(accessToken, code) {
   await postToWorker('join', { accessToken, code });
 }
