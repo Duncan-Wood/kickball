@@ -112,14 +112,13 @@ export async function createInvite(code) {
 }
 
 export async function joinTeam(accessToken, code) {
-  return (await postToWorker('join', { accessToken, code })).spreadsheetId;
+  await postToWorker('join', { accessToken, code });
 }
 
-export async function pickSheet(accessToken, spreadsheetId) {
+export async function pickSheet(accessToken) {
   await Promise.all([loadScript(PICKER_SCRIPT), loadScript(SIGN_IN_SCRIPT)]);
   await new Promise((resolve) => gapi.load('picker', resolve));
   const view = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setMode(google.picker.DocsViewMode.LIST);
-  if (spreadsheetId !== undefined) view.setFileIds(spreadsheetId);
   return new Promise((resolve, reject) => {
     new google.picker.PickerBuilder()
       .setAppId(googleProjectNumber)
@@ -135,19 +134,24 @@ export async function pickSheet(accessToken, spreadsheetId) {
   });
 }
 
-export async function sheetsRequest(path, options = {}, alreadyRetried = false) {
-  const accessToken = await currentAccessToken();
+async function sheetsAnswer(accessToken, path, options) {
+  if (captain.throughWorker) return postToWorker('sheets', { accessToken, path, method: options.method, body: options.body });
   const response = await fetch(`${SHEETS_ADDRESS}/${captain.spreadsheetId}${path}`, {
     ...options,
     headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
   });
-  if (response.status === 401 && !alreadyRetried) {
+  return { status: response.status, body: response.ok ? await response.json() : undefined };
+}
+
+export async function sheetsRequest(path, options = {}, alreadyRetried = false) {
+  const { status, body } = await sheetsAnswer(await currentAccessToken(), path, options);
+  if (status === 401 && !alreadyRetried) {
     captain.accessToken = null;
     return sheetsRequest(path, options, true);
   }
-  if (response.status === 403 || response.status === 404) throw new Error('Google says you can no longer edit this sheet');
-  if (!response.ok) throw new Error(`Google could not save the change (${response.status})`);
-  return response.json();
+  if (status === 403 || status === 404) throw new Error('Google says you can no longer edit this sheet');
+  if (status < 200 || status >= 300) throw new Error(`Google could not save the change (${status})`);
+  return body;
 }
 
 export async function refreshTabs() {
