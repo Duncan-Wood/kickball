@@ -17,6 +17,8 @@ export const captain = {
   accessTokenExpiresAt: 0,
   spreadsheetId: null,
   throughWorker: false,
+  captains: null,
+  captainsError: null,
   tabs: new Map(),
   canManageGames: false,
   canEditTeam: false,

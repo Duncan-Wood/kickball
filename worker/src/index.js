@@ -13,6 +13,7 @@ const CAPTAIN_ROUTE = /^\/api\/team\/([a-z0-9]{12})\/captain$/;
 const FRESH_ROUTE = /^\/api\/team\/([a-z0-9]{12})\/fresh$/;
 const INVITE_ROUTE = /^\/api\/team\/([a-z0-9]{12})\/(invite|join)$/;
 const SHEETS_ROUTE = /^\/api\/team\/([a-z0-9]{12})\/sheets$/;
+const CAPTAINS_ROUTE = /^\/api\/team\/([a-z0-9]{12})\/captains(?:\/(remove|add))?$/;
 const SHEETS_ADDRESS = 'https://sheets.googleapis.com/v4/spreadsheets';
 const EDITOR_ROLES = ['owner', 'organizer', 'fileOrganizer', 'writer'];
 const EDITOR_CHECK_SECONDS = 300;
@@ -287,14 +288,60 @@ async function joinTeam(request, slug, environment) {
   const key = await inviteKey(code);
   if ((await environment.TEAMS.get(key)) !== slug) throw new Error(INVITE_GONE_MESSAGE);
   const { emailAddress } = await signedInUser(accessToken, 'emailAddress');
-  const team = await loadTeam(slug, environment);
-  const response = await fetch(`${DRIVE_FILES_ADDRESS}/${team.spreadsheetId}/permissions?sendNotificationEmail=false&supportsAllDrives=true`, {
+  await shareSheetAsEditor(await loadTeam(slug, environment), emailAddress);
+  await environment.TEAMS.delete(key);
+  return {};
+}
+
+function sheetPermissionsAddress(spreadsheetId, rest = '') {
+  return `${DRIVE_FILES_ADDRESS}/${spreadsheetId}/permissions${rest}`;
+}
+
+async function teamForEditor(request, slug, environment, context) {
+  const fields = await request.json();
+  await recentEditorAccess(fields.accessToken, slug, environment, context);
+  return { fields, team: await loadTeam(slug, environment) };
+}
+
+async function listCaptains(request, slug, environment, context) {
+  const { team } = await teamForEditor(request, slug, environment, context);
+  const response = await fetch(`${sheetPermissionsAddress(team.spreadsheetId)}?fields=permissions(id,type,role,displayName,emailAddress)&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${team.accessToken}` } });
+  if (!response.ok) throw new Error(`Google could not list who can edit the sheet (${response.status})`);
+  const { permissions = [] } = await response.json();
+  const captains = permissions
+    .filter((permission) => permission.type === 'user' && EDITOR_ROLES.includes(permission.role))
+    .map((permission) => ({ permissionId: permission.id, name: permission.displayName ?? '', emailAddress: permission.emailAddress ?? '', isOwner: permission.role === 'owner' }))
+    .sort((first, second) => Number(second.isOwner) - Number(first.isOwner) || first.name.localeCompare(second.name));
+  return { captains };
+}
+
+async function removeCaptain(request, slug, environment, context) {
+  const { fields, team } = await teamForEditor(request, slug, environment, context);
+  if (typeof fields.permissionId !== 'string' || !/^[A-Za-z0-9_-]+$/.test(fields.permissionId)) throw new Error('Missing co-captain');
+  const address = sheetPermissionsAddress(team.spreadsheetId, `/${fields.permissionId}`);
+  const headers = { Authorization: `Bearer ${team.accessToken}` };
+  const lookup = await fetch(`${address}?fields=role&supportsAllDrives=true`, { headers });
+  if (lookup.status === 404) return {};
+  if (!lookup.ok) throw new Error(`Google could not find that co-captain on the sheet (${lookup.status})`);
+  if ((await lookup.json()).role === 'owner') throw new Error('The captain who owns the sheet can\'t be removed');
+  const response = await fetch(`${address}?supportsAllDrives=true`, { method: 'DELETE', headers });
+  if (!response.ok) throw new Error(`Google could not remove them from the sheet (${response.status})`);
+  return {};
+}
+
+async function shareSheetAsEditor(team, emailAddress) {
+  const response = await fetch(`${sheetPermissionsAddress(team.spreadsheetId)}?sendNotificationEmail=false&supportsAllDrives=true`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${team.accessToken}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ type: 'user', role: 'writer', emailAddress }),
   });
-  if (!response.ok) throw new Error(`Google could not add you to the team sheet (${response.status})`);
-  await environment.TEAMS.delete(key);
+  if (!response.ok) throw new Error(`Google could not share the team sheet (${response.status})`);
+}
+
+async function addCaptain(request, slug, environment, context) {
+  const { fields, team } = await teamForEditor(request, slug, environment, context);
+  if (typeof fields.emailAddress !== 'string' || !/^[^\s@]+@[^\s@]+$/.test(fields.emailAddress)) throw new Error('Missing email address');
+  await shareSheetAsEditor(team, fields.emailAddress);
   return {};
 }
 
@@ -342,6 +389,11 @@ export default {
       }
       const sheetsMatch = SHEETS_ROUTE.exec(pathname);
       if (request.method === 'POST' && sheetsMatch !== null) return jsonResponse({ ok: true, ...(await sheetsThroughWorker(request, sheetsMatch[1], environment, context)) }, 200, request, environment);
+      const captainsMatch = CAPTAINS_ROUTE.exec(pathname);
+      if (request.method === 'POST' && captainsMatch !== null) {
+        const handler = { remove: removeCaptain, add: addCaptain }[captainsMatch[2]] ?? listCaptains;
+        return jsonResponse({ ok: true, ...(await handler(request, captainsMatch[1], environment, context)) }, 200, request, environment);
+      }
       const teamMatch = TEAM_ROUTE.exec(pathname);
       if (teamMatch !== null) {
         const body = await handleTeam(request, teamMatch[1], teamMatch[2] !== undefined, environment, context);

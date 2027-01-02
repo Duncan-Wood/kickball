@@ -1,5 +1,6 @@
 import { NEW_GAME_TAB_NAME, ROSTER_TAB_NAME, SCHEDULE_TAB_NAME } from '../template.js';
 import { CONFIG_TAB_NAME } from '../teamSettings.js';
+import { loadCaptains } from './captains.js';
 import { resetEditingState } from './fielding.js';
 import { loadRoster } from './roster.js';
 import { loadSchedule } from './schedule.js';
@@ -62,6 +63,8 @@ export async function startCaptainMode() {
     captain.canEditRoster = captain.tabs.has(ROSTER_TAB_NAME);
     Object.assign(captain, {
       rosterPlayers: null,
+      captains: null,
+      captainsError: null,
       openRosterRow: null,
       rosterError: null,
       scheduleRows: null,
@@ -81,6 +84,7 @@ export async function startCaptainMode() {
     if (lineup !== null) resetEditingState(lineup);
     if (captain.canEditRoster) loadRoster();
     if (captain.canManageGames) loadSchedule();
+    if (captain.area === 'team') loadCaptains();
     rememberCaptainDevice();
     window.fieldView.rerender();
   } catch (error) {
