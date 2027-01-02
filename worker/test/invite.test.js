@@ -45,7 +45,6 @@ test('joining shares the sheet with the signed-in account, with no Google email,
   await withGoogle(google(), async (calls) => {
     const body = await answer(post(`/api/team/${SLUG}/join`, { accessToken: 'jim-token', code: CODE }), environment);
     assert.equal(body.ok, true);
-    assert.equal(body.spreadsheetId, SPREADSHEET_ID);
     assert.equal(calls.find((call) => call.address.includes('/about')).authorization, 'Bearer jim-token');
     const share = calls.find((call) => call.address.includes('/permissions'));
     assert.match(share.address, new RegExp(`/files/${SPREADSHEET_ID}/permissions\\?sendNotificationEmail=false`));

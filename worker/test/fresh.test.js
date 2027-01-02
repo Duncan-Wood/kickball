@@ -51,12 +51,18 @@ test('a viewer cannot ask for a fresh read', async () => {
   });
 });
 
-test('a fresh read needs a sign-in that has picked the team sheet', async () => {
+test('a fresh read needs a sign-in that can edit the team sheet', async () => {
   const environment = await environmentWithTeam();
-  await withGoogle(googleAnswering({ titles: ['Game 1 Lineup'] }, null), async (calls) => {
-    const body = await readAs(freshRead('captain-token'), environment);
+  const notOnSheet = googleWithLineups([], (call) => {
+    if (call.address.includes('/about')) return Response.json({ user: { permissionId: 'stranger' } });
+    if (call.address.includes('/permissions/')) return new Response('{}', { status: 404 });
+    if (call.address.includes('googleapis.com/drive')) return new Response('{}', { status: 404 });
+    return undefined;
+  });
+  await withGoogle(notOnSheet, async (calls) => {
+    const body = await readAs(freshRead('stranger-token'), environment);
     assert.equal(body.ok, false);
-    assert.match(body.error, /pick the team sheet/);
+    assert.match(body.error, /not on the team sheet/);
     assert.equal(calls.some((call) => call.address.includes('sheets.googleapis.com')), false);
   });
   await withGoogle(googleAnswering({ titles: ['Game 1 Lineup'] }, true), async (calls) => {

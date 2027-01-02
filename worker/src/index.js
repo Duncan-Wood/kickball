@@ -12,6 +12,10 @@ const TEAM_ROUTE = /^\/api\/team\/([a-z0-9]{12})(\/comment)?$/;
 const CAPTAIN_ROUTE = /^\/api\/team\/([a-z0-9]{12})\/captain$/;
 const FRESH_ROUTE = /^\/api\/team\/([a-z0-9]{12})\/fresh$/;
 const INVITE_ROUTE = /^\/api\/team\/([a-z0-9]{12})\/(invite|join)$/;
+const SHEETS_ROUTE = /^\/api\/team\/([a-z0-9]{12})\/sheets$/;
+const SHEETS_ADDRESS = 'https://sheets.googleapis.com/v4/spreadsheets';
+const EDITOR_ROLES = ['owner', 'organizer', 'fileOrganizer', 'writer'];
+const EDITOR_CHECK_SECONDS = 300;
 const DRIVE_FILES_ADDRESS = 'https://www.googleapis.com/drive/v3/files';
 const DRIVE_ABOUT_ADDRESS = 'https://www.googleapis.com/drive/v3/about';
 const INVITE_SECONDS = 7 * 24 * 3600;
@@ -21,6 +25,8 @@ const INVITE_GONE_MESSAGE = 'This invite link was already used or has expired. A
 const UNKNOWN_TEAM_MESSAGE = 'This team link is not recognized. Ask your captain for a new one';
 
 class UnknownTeamError extends Error {}
+
+class SignInRejectedError extends Error {}
 
 function corsHeaders(request, environment) {
   const allowedOrigins = environment.ALLOWED_ORIGINS.split(',');
@@ -181,21 +187,77 @@ async function captainAccess(request, slug, environment) {
 
 async function freshTeamPayload(request, slug, environment, context) {
   const { accessToken, fromCache } = await request.json();
-  const { access } = await editorAccess(accessToken, slug, environment);
-  if (access !== 'editor') throw new Error('Open Captain tools again and pick the team sheet');
+  await recentEditorAccess(accessToken, slug, environment, context);
   return captainTeamPayload(slug, fromCache === true, environment, context);
 }
+
+const VIEW_ONLY_MESSAGE = 'You can view this sheet but not edit it. Ask the captain to share it with you as an editor';
 
 async function editorAccess(accessToken, slug, environment) {
   if (typeof accessToken !== 'string' || accessToken === '') throw new Error('Missing sign-in');
   const stored = await environment.TEAMS.get(`team:${slug}`, 'json');
   if (stored === null) throw new Error(UNKNOWN_TEAM_MESSAGE);
   const response = await fetch(`${DRIVE_FILES_ADDRESS}/${stored.spreadsheetId}?fields=capabilities(canEdit)&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${accessToken}` } });
-  if (response.status === 404) return { access: 'needs-pick' };
+  if (response.status === 401) throw new SignInRejectedError('Google did not accept your sign-in. Sign in again');
+  if (response.status === 404) return sharedEditorAccess(accessToken, slug, environment);
   if (!response.ok) throw new Error(`Google could not check your access to the sheet (${response.status})`);
   const { capabilities } = await response.json();
-  if (capabilities.canEdit !== true) throw new Error('You can view this sheet but not edit it. Ask the captain to share it with you as an editor');
-  return { access: 'editor', spreadsheetId: stored.spreadsheetId };
+  if (capabilities.canEdit !== true) throw new Error(VIEW_ONLY_MESSAGE);
+  return { spreadsheetId: stored.spreadsheetId, throughWorker: false };
+}
+
+async function sharedEditorAccess(accessToken, slug, environment) {
+  const { permissionId } = await signedInUser(accessToken, 'permissionId');
+  const team = await loadTeam(slug, environment);
+  const response = await fetch(`${DRIVE_FILES_ADDRESS}/${team.spreadsheetId}/permissions/${encodeURIComponent(permissionId)}?fields=role&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${team.accessToken}` } });
+  if (response.status === 404) throw new Error('This account is not on the team sheet. Ask your captain for an invite link');
+  if (!response.ok) throw new Error(`Google could not check your access to the sheet (${response.status})`);
+  const { role } = await response.json();
+  if (!EDITOR_ROLES.includes(role)) throw new Error(VIEW_ONLY_MESSAGE);
+  return { spreadsheetId: team.spreadsheetId, throughWorker: true };
+}
+
+async function editorCheckKey(accessToken, slug) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(accessToken));
+  return new Request(`https://cache.invalid/editor/${slug}/${[...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')}`);
+}
+
+async function recentEditorAccess(accessToken, slug, environment, context) {
+  const key = await editorCheckKey(accessToken, slug);
+  const recent = await cachedJson(key);
+  if (recent !== undefined) return recent;
+  const access = await editorAccess(accessToken, slug, environment);
+  cacheJson(context, key, access, EDITOR_CHECK_SECONDS);
+  return access;
+}
+
+function sheetsAddress(spreadsheetId, path) {
+  if (typeof path !== 'string' || !/^[?/:]/.test(path)) throw new Error('That is not a request for the team sheet');
+  const base = `${SHEETS_ADDRESS}/${spreadsheetId}`;
+  const address = new URL(base + path);
+  const basePath = new URL(base).pathname;
+  const insideSheet = address.origin === new URL(SHEETS_ADDRESS).origin && (address.pathname === basePath || address.pathname.startsWith(`${basePath}/`) || address.pathname.startsWith(`${basePath}:`));
+  if (!insideSheet) throw new Error('That is not a request for the team sheet');
+  return address;
+}
+
+async function sheetsThroughWorker(request, slug, environment, context) {
+  const { accessToken, path, method = 'GET', body } = await request.json();
+  if (method !== 'GET' && method !== 'POST') throw new Error('That is not a request for the team sheet');
+  if (body !== undefined && typeof body !== 'string') throw new Error('That is not a request for the team sheet');
+  try {
+    await recentEditorAccess(accessToken, slug, environment, context);
+  } catch (error) {
+    if (error instanceof SignInRejectedError) return { status: 401 };
+    throw error;
+  }
+  const team = await loadTeam(slug, environment);
+  const response = await fetch(sheetsAddress(team.spreadsheetId, path), {
+    method,
+    headers: { Authorization: `Bearer ${team.accessToken}`, 'Content-Type': 'application/json' },
+    ...(body !== undefined && { body }),
+  });
+  return { status: response.status, ...(response.ok && { body: await response.json() }) };
 }
 
 async function inviteKey(code) {
@@ -206,16 +268,16 @@ async function inviteKey(code) {
 async function createInvite(request, slug, environment) {
   const { accessToken, code } = await request.json();
   if (!INVITE_CODE.test(String(code))) throw new Error('Missing invite code');
-  const { access } = await editorAccess(accessToken, slug, environment);
-  if (access !== 'editor') throw new Error('Open Captain tools again and pick the team sheet');
+  await editorAccess(accessToken, slug, environment);
   await environment.TEAMS.put(await inviteKey(code), slug, { expirationTtl: INVITE_SECONDS });
   return {};
 }
 
-async function signedInEmail(accessToken) {
-  const response = await fetch(`${DRIVE_ABOUT_ADDRESS}?fields=user(emailAddress)`, { headers: { Authorization: `Bearer ${accessToken}` } });
+async function signedInUser(accessToken, field) {
+  const response = await fetch(`${DRIVE_ABOUT_ADDRESS}?fields=user(${field})`, { headers: { Authorization: `Bearer ${accessToken}` } });
+  if (response.status === 401) throw new SignInRejectedError('Google did not accept your sign-in. Sign in again');
   if (!response.ok) throw new Error(`Google could not say which account you signed in with (${response.status})`);
-  return (await response.json()).user.emailAddress;
+  return (await response.json()).user;
 }
 
 async function joinTeam(request, slug, environment) {
@@ -224,7 +286,7 @@ async function joinTeam(request, slug, environment) {
   if (!INVITE_CODE.test(String(code))) throw new Error(INVITE_GONE_MESSAGE);
   const key = await inviteKey(code);
   if ((await environment.TEAMS.get(key)) !== slug) throw new Error(INVITE_GONE_MESSAGE);
-  const emailAddress = await signedInEmail(accessToken);
+  const { emailAddress } = await signedInUser(accessToken, 'emailAddress');
   const team = await loadTeam(slug, environment);
   const response = await fetch(`${DRIVE_FILES_ADDRESS}/${team.spreadsheetId}/permissions?sendNotificationEmail=false&supportsAllDrives=true`, {
     method: 'POST',
@@ -233,7 +295,7 @@ async function joinTeam(request, slug, environment) {
   });
   if (!response.ok) throw new Error(`Google could not add you to the team sheet (${response.status})`);
   await environment.TEAMS.delete(key);
-  return { spreadsheetId: team.spreadsheetId };
+  return {};
 }
 
 async function handleTeam(request, slug, isComment, environment, context) {
@@ -278,6 +340,8 @@ export default {
         const handler = inviteMatch[2] === 'invite' ? createInvite : joinTeam;
         return jsonResponse({ ok: true, ...(await handler(request, inviteMatch[1], environment)) }, 200, request, environment);
       }
+      const sheetsMatch = SHEETS_ROUTE.exec(pathname);
+      if (request.method === 'POST' && sheetsMatch !== null) return jsonResponse({ ok: true, ...(await sheetsThroughWorker(request, sheetsMatch[1], environment, context)) }, 200, request, environment);
       const teamMatch = TEAM_ROUTE.exec(pathname);
       if (teamMatch !== null) {
         const body = await handleTeam(request, teamMatch[1], teamMatch[2] !== undefined, environment, context);
