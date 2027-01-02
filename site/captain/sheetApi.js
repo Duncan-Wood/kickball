@@ -3,10 +3,10 @@ import { captain } from './state.js';
 const { workerAddress, googleClientId, googleApiKey, googleProjectNumber } = window.KICKBALL;
 const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const SHEETS_ADDRESS = 'https://sheets.googleapis.com/v4/spreadsheets';
-const DRIVE_FILES_ADDRESS = 'https://www.googleapis.com/drive/v3/files';
 const PICKER_SCRIPT = 'https://apis.google.com/js/api.js';
 const TOKEN_EXPIRY_MILLISECONDS_MARGIN = 60000;
 const SIGN_IN_THIS_TAB_KEY = 'kickball-captain-sign-in';
+const INVITE_THIS_TAB_KEY = 'kickball-captain-invite';
 
 export const SIGN_IN_SCRIPT = 'https://accounts.google.com/gsi/client';
 
@@ -31,6 +31,16 @@ export function signInThisTab() {
     const remembered = JSON.parse(sessionStorage.getItem(SIGN_IN_THIS_TAB_KEY));
     if (remembered === null || Date.now() >= remembered.expiresAt - TOKEN_EXPIRY_MILLISECONDS_MARGIN) return null;
     return remembered;
+  } catch (storageUnavailable) {
+    return null;
+  }
+}
+
+export function takeInviteThisTab() {
+  try {
+    const code = sessionStorage.getItem(INVITE_THIS_TAB_KEY);
+    sessionStorage.removeItem(INVITE_THIS_TAB_KEY);
+    return code;
   } catch (storageUnavailable) {
     return null;
   }
@@ -82,26 +92,40 @@ export async function currentAccessToken() {
   return requestAccessToken('');
 }
 
-export async function askWorkerForAccess(accessToken) {
-  const response = await fetch(`${workerAddress}/api/team/${window.fieldView.teamCode}/captain`, {
+async function postToWorker(route, body) {
+  const response = await fetch(`${workerAddress}/api/team/${window.fieldView.teamCode}/${route}`, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain' },
-    body: JSON.stringify({ accessToken }),
+    body: JSON.stringify(body),
   });
   const data = await response.json();
   if (!data.ok) throw new Error(data.error);
   return data;
 }
 
-export async function pickSheet(accessToken) {
+export function askWorkerForAccess(accessToken) {
+  return postToWorker('captain', { accessToken });
+}
+
+export async function createInvite(code) {
+  await postToWorker('invite', { accessToken: await currentAccessToken(), code });
+}
+
+export async function joinTeam(accessToken, code) {
+  return (await postToWorker('join', { accessToken, code })).spreadsheetId;
+}
+
+export async function pickSheet(accessToken, spreadsheetId) {
   await Promise.all([loadScript(PICKER_SCRIPT), loadScript(SIGN_IN_SCRIPT)]);
   await new Promise((resolve) => gapi.load('picker', resolve));
+  const view = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setMode(google.picker.DocsViewMode.LIST);
+  if (spreadsheetId !== undefined) view.setFileIds(spreadsheetId);
   return new Promise((resolve, reject) => {
     new google.picker.PickerBuilder()
       .setAppId(googleProjectNumber)
       .setDeveloperKey(googleApiKey)
       .setOAuthToken(accessToken)
-      .addView(new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setMode(google.picker.DocsViewMode.LIST))
+      .addView(view)
       .setCallback((data) => {
         if (data.action === google.picker.Action.PICKED) resolve();
         if (data.action === google.picker.Action.CANCEL) reject(new Error('No sheet was picked'));
@@ -124,32 +148,6 @@ export async function sheetsRequest(path, options = {}, alreadyRetried = false) 
   if (response.status === 403 || response.status === 404) throw new Error('Google says you can no longer edit this sheet');
   if (!response.ok) throw new Error(`Google could not save the change (${response.status})`);
   return response.json();
-}
-
-async function addEditor(emailAddress, sendNotificationEmail) {
-  const accessToken = await currentAccessToken();
-  return fetch(`${DRIVE_FILES_ADDRESS}/${captain.spreadsheetId}/permissions?sendNotificationEmail=${sendNotificationEmail}`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ type: 'user', role: 'writer', emailAddress }),
-  });
-}
-
-async function needsGoogleEmail(response) {
-  if (response.status !== 400) return false;
-  const { error } = await response.json();
-  return error.errors.some(({ reason }) => reason === 'invalidSharingRequest');
-}
-
-export async function inviteEditor(emailAddress, alreadyRetried = false) {
-  let response = await addEditor(emailAddress, false);
-  if (response.status === 401 && !alreadyRetried) {
-    captain.accessToken = null;
-    return inviteEditor(emailAddress, true);
-  }
-  if (await needsGoogleEmail(response)) response = await addEditor(emailAddress, true);
-  if (response.status === 403) throw new Error('Google will not let you share this sheet. Ask the captain who made it to invite them');
-  if (!response.ok) throw new Error(`Google could not invite ${emailAddress} (${response.status})`);
 }
 
 export async function refreshTabs() {

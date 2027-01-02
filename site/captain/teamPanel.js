@@ -1,7 +1,7 @@
 import { CONFIG_FIELDS, FONTS, STRIPE_STYLES, configFromSettings, settingProblem, settingsFromConfig, settingsWithDefaults } from '../teamSettings.js';
 import { COMMENTS_TAB_NAME } from '../template.js';
 import { button, formField, node, selectField } from './dom.js';
-import { inviteEditor } from './sheetApi.js';
+import { createInvite } from './sheetApi.js';
 import { saveTeamSettings } from './settings.js';
 import { captain } from './state.js';
 import { autosave, setStatus } from './status.js';
@@ -106,46 +106,35 @@ function linkRow(labelText, link) {
   return row;
 }
 
-function emailLink(emailAddress, teamName, captainLink) {
-  const subject = `Co-captain of ${teamName}`;
-  const body = `You're a co-captain of ${teamName}. Open this link to edit the lineup: ${captainLink}`;
-  location.href = `mailto:${encodeURIComponent(emailAddress)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+const INVITE_CODE_LETTERS = 'abcdefghijklmnopqrstuvwxyz0123456789';
+
+function newInviteCode() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(20)), (byte) => INVITE_CODE_LETTERS[byte % INVITE_CODE_LETTERS.length]).join('');
 }
 
-function inviteForm(captainLink) {
-  const form = node('form', 'invite-form');
-  const field = formField('Add a co-captain', 'email', 'email', '');
-  const input = field.querySelector('input');
-  input.required = true;
-  input.autocomplete = 'off';
-  input.placeholder = 'Email address';
-  const invite = node('button', 'panel-action primary', 'Invite');
-  invite.type = 'submit';
-  form.append(field, invite);
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const emailAddress = input.value.trim();
-    invite.disabled = true;
-    setStatus(`Sharing the sheet with ${emailAddress}…`, { sticky: true });
-    const invited = inviteEditor(emailAddress);
-    emailLink(emailAddress, settingsFromConfig(window.fieldView.currentConfig()).teamName, captainLink);
-    invited.then(() => {
-      input.value = '';
-      setStatus(`Shared the sheet with ${emailAddress}`);
-    }, (error) => setStatus(error.message, { isError: true })).finally(() => { invite.disabled = false; });
-  });
-  return form;
+function sendInvite(link) {
+  const code = newInviteCode();
+  const teamName = settingsFromConfig(window.fieldView.currentConfig()).teamName;
+  const text = `You're a co-captain of ${teamName}. Open this link to edit the lineup: ${link}#invite=${code}`;
+  const sent = navigator.share === undefined
+    ? navigator.clipboard.writeText(text).then(() => setStatus('Invite copied'))
+    : navigator.share({ text }).catch((error) => (error.name === 'AbortError' ? undefined : Promise.reject(error)));
+  Promise.all([createInvite(code), sent]).catch((error) => setStatus(`The invite link will not work: ${error.message}`, { isError: true }));
+}
+
+function inviteRow(link) {
+  const row = button('', 'share-link', () => sendInvite(link));
+  const text = node('span', 'share-link-text');
+  text.append(node('span', 'share-link-label', 'Invite a co-captain'), node('span', 'share-link-address', 'Each invite works once, for a week'));
+  row.append(text, node('span', 'share-link-action', navigator.share === undefined ? 'Copy' : 'Share'));
+  return row;
 }
 
 function shareLinkRows() {
   const link = `${location.origin}${location.pathname}?team=${window.fieldView.teamCode}`;
-  const captainLink = `${link}#captain`;
   const links = node('div', 'share-links');
-  links.append(
-    linkRow('Link for players', link),
-    linkRow('Link for co-captains', captainLink),
-  );
-  return [links, inviteForm(captainLink)];
+  links.append(linkRow('Link for players', link), inviteRow(link));
+  return [links];
 }
 
 function redrawPanel() {

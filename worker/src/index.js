@@ -11,7 +11,12 @@ const RATE_LIMIT_COOLDOWN_SECONDS = 60;
 const TEAM_ROUTE = /^\/api\/team\/([a-z0-9]{12})(\/comment)?$/;
 const CAPTAIN_ROUTE = /^\/api\/team\/([a-z0-9]{12})\/captain$/;
 const FRESH_ROUTE = /^\/api\/team\/([a-z0-9]{12})\/fresh$/;
+const INVITE_ROUTE = /^\/api\/team\/([a-z0-9]{12})\/(invite|join)$/;
 const DRIVE_FILES_ADDRESS = 'https://www.googleapis.com/drive/v3/files';
+const DRIVE_ABOUT_ADDRESS = 'https://www.googleapis.com/drive/v3/about';
+const INVITE_SECONDS = 7 * 24 * 3600;
+const INVITE_CODE = /^[a-z0-9]{20}$/;
+const INVITE_GONE_MESSAGE = 'This invite link was already used or has expired. Ask your captain for a new one';
 
 const UNKNOWN_TEAM_MESSAGE = 'This team link is not recognized. Ask your captain for a new one';
 
@@ -193,6 +198,44 @@ async function editorAccess(accessToken, slug, environment) {
   return { access: 'editor', spreadsheetId: stored.spreadsheetId };
 }
 
+async function inviteKey(code) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code));
+  return `invite:${[...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+}
+
+async function createInvite(request, slug, environment) {
+  const { accessToken, code } = await request.json();
+  if (!INVITE_CODE.test(String(code))) throw new Error('Missing invite code');
+  const { access } = await editorAccess(accessToken, slug, environment);
+  if (access !== 'editor') throw new Error('Open Captain tools again and pick the team sheet');
+  await environment.TEAMS.put(await inviteKey(code), slug, { expirationTtl: INVITE_SECONDS });
+  return {};
+}
+
+async function signedInEmail(accessToken) {
+  const response = await fetch(`${DRIVE_ABOUT_ADDRESS}?fields=user(emailAddress)`, { headers: { Authorization: `Bearer ${accessToken}` } });
+  if (!response.ok) throw new Error(`Google could not say which account you signed in with (${response.status})`);
+  return (await response.json()).user.emailAddress;
+}
+
+async function joinTeam(request, slug, environment) {
+  const { accessToken, code } = await request.json();
+  if (typeof accessToken !== 'string' || accessToken === '') throw new Error('Missing sign-in');
+  if (!INVITE_CODE.test(String(code))) throw new Error(INVITE_GONE_MESSAGE);
+  const key = await inviteKey(code);
+  if ((await environment.TEAMS.get(key)) !== slug) throw new Error(INVITE_GONE_MESSAGE);
+  const emailAddress = await signedInEmail(accessToken);
+  const team = await loadTeam(slug, environment);
+  const response = await fetch(`${DRIVE_FILES_ADDRESS}/${team.spreadsheetId}/permissions?sendNotificationEmail=false&supportsAllDrives=true`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${team.accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'user', role: 'writer', emailAddress }),
+  });
+  if (!response.ok) throw new Error(`Google could not add you to the team sheet (${response.status})`);
+  await environment.TEAMS.delete(key);
+  return { spreadsheetId: team.spreadsheetId };
+}
+
 async function handleTeam(request, slug, isComment, environment, context) {
   if (!isComment) {
     if (request.method !== 'GET') throw new Error('This address only answers reads. Suggestions go to its /comment address');
@@ -230,6 +273,11 @@ export default {
       if (request.method === 'POST' && captainMatch !== null) return jsonResponse({ ok: true, ...(await captainAccess(request, captainMatch[1], environment)) }, 200, request, environment);
       const freshMatch = FRESH_ROUTE.exec(pathname);
       if (request.method === 'POST' && freshMatch !== null) return jsonResponse({ ok: true, ...(await freshTeamPayload(request, freshMatch[1], environment, context)) }, 200, request, environment);
+      const inviteMatch = INVITE_ROUTE.exec(pathname);
+      if (request.method === 'POST' && inviteMatch !== null) {
+        const handler = inviteMatch[2] === 'invite' ? createInvite : joinTeam;
+        return jsonResponse({ ok: true, ...(await handler(request, inviteMatch[1], environment)) }, 200, request, environment);
+      }
       const teamMatch = TEAM_ROUTE.exec(pathname);
       if (teamMatch !== null) {
         const body = await handleTeam(request, teamMatch[1], teamMatch[2] !== undefined, environment, context);

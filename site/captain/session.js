@@ -3,7 +3,7 @@ import { CONFIG_TAB_NAME } from '../teamSettings.js';
 import { resetEditingState } from './fielding.js';
 import { loadRoster } from './roster.js';
 import { loadSchedule } from './schedule.js';
-import { askWorkerForAccess, currentAccessToken, pickSheet, refreshTabs, signInThisTab } from './sheetApi.js';
+import { askWorkerForAccess, currentAccessToken, joinTeam, pickSheet, refreshTabs, signInThisTab, takeInviteThisTab } from './sheetApi.js';
 import { captain, element } from './state.js';
 import { setStatus } from './status.js';
 
@@ -42,10 +42,12 @@ export function firstAreaWithoutLineup() {
 
 async function confirmEditorAccess() {
   let accessToken = await currentAccessToken();
+  const inviteCode = takeInviteThisTab();
+  const invitedSheet = inviteCode === null ? undefined : await joinTeam(accessToken, inviteCode);
   let access = await askWorkerForAccess(accessToken);
   if (access.access === 'needs-pick') {
     accessToken = await currentAccessToken();
-    await pickSheet(accessToken);
+    await pickSheet(accessToken, invitedSheet);
     access = await askWorkerForAccess(accessToken);
     if (access.access !== 'editor') throw new Error('That is not this team\'s sheet. Pick the same sheet your captain made');
   }
