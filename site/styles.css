@@ -285,10 +285,6 @@ a:focus-visible, button:focus-visible, select:focus-visible, textarea:focus-visi
 .share-link-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .share-link-label { font-size: 15px; font-weight: 600; }
 .share-link-address { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--muted); }
-.invite-form { display: flex; align-items: flex-end; gap: 8px; margin-top: 16px; }
-.invite-form label { flex: 1; font-size: 13px; color: var(--muted); }
-.invite-form input { display: block; width: 100%; min-height: 44px; margin-top: 2px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-size: 16px; color: var(--ink); background: #fff; }
-.invite-form .panel-action { width: auto; margin-top: 0; padding: 11px 18px; }
 .share-link-action { flex: none; padding: 4px 12px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 13px; font-weight: 600; }
 .color-row { display: flex; gap: 8px; }
 .color-row input[type="color"] { flex: none; width: 56px; }

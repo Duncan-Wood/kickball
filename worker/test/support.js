@@ -7,10 +7,12 @@ export const ALLOWED_ORIGIN = 'https://example.test';
 
 export function fakeStore(entries = {}) {
   const data = new Map(Object.entries(entries));
+  const putOptions = new Map();
   return {
     data,
+    putOptions,
     get: async (key, type) => (data.has(key) ? (type === 'json' ? JSON.parse(data.get(key)) : data.get(key)) : null),
-    put: async (key, value) => { data.set(key, value); },
+    put: async (key, value, options) => { data.set(key, value); putOptions.set(key, options); },
     delete: async (key) => { data.delete(key); },
   };
 }
